@@ -121,6 +121,8 @@ jelly make plan --from ./scratch --about "One line: why this exists"   # view.ht
 jelly recipes                              # starting points: review, plan, compare, triage, map, scope, timeline, monitor, quiz
 jelly template report --set ./report       # save a layout once as a template version; jelly make run --template report in each project
 jelly template report --upgrade --all      # move every copy to the newest version; each keeps its own state
+jelly catalog --add owner/repo             # templates and designs shared in a git repo, pinned to a commit
+jelly catalog --install report             # a new template version from it, on any machine; no copy changes
 jelly design --use acme                    # this project takes the named design acme; views link assets/design.css for its tokens
 jelly look plan                            # desktop and phone: outline, problems, one png
 jelly try plan --click "#add" --type "#title=Tea" --click "#save"     # use it; nothing is saved

@@ -130,6 +130,46 @@ pub fn read(home: &Path, name: &str, n: Option<u64>) -> Result<(u64, Files), Err
     }))
 }
 
+/// A template folder as `jelly pull` and `jelly template T --out` write it: view.html
+/// and verbs.js are required, the rest is read when there. It reads names and
+/// bytes only; `save` and the daemon judge them.
+pub fn read_dir(dir: &Path) -> Result<Files, String> {
+    let text = |f: &str| fs::read_to_string(dir.join(f)).map_err(|e| format!("{}: {e}", dir.join(f).display()));
+    let state = match fs::read_to_string(dir.join("state.json")) {
+        Ok(s) => serde_json::from_str(&s).map_err(|e| format!("{}: not JSON: {e}", dir.join("state.json").display()))?,
+        Err(_) => Value::Object(Default::default()),
+    };
+    let folder = |sub: &str| -> Result<Vec<(String, Vec<u8>)>, String> {
+        let mut paths: Vec<PathBuf> = fs::read_dir(dir.join(sub)).into_iter().flatten().flatten().map(|f| f.path()).filter(|p| p.is_file()).collect();
+        paths.sort();
+        let mut out = Vec::new();
+        for p in paths {
+            let name = p.file_name().and_then(|n| n.to_str()).ok_or_else(|| format!("{}: not a file name", p.display()))?.to_string();
+            out.push((name, fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?));
+        }
+        Ok(out)
+    };
+    Ok(Files {
+        view: text("view.html")?,
+        verbs: text("verbs.js")?,
+        state,
+        doc: fs::read_to_string(dir.join(DOC)).unwrap_or_default(),
+        assets: folder("assets")?,
+        setup: fs::read_to_string(dir.join(SETUP)).unwrap_or_default(),
+        setup_files: folder("setup")?,
+    })
+}
+
+/// The body of `PUT /api/templates/{name}` that saves `files` as a new version.
+pub fn save_body(files: &Files, note: &str, by: &str) -> Value {
+    use base64::Engine as _;
+    let pack = |list: &[(String, Vec<u8>)]| -> serde_json::Map<String, Value> {
+        list.iter().map(|(f, b)| (f.clone(), Value::String(base64::engine::general_purpose::STANDARD.encode(b)))).collect()
+    };
+    serde_json::json!({"view": files.view, "verbs": files.verbs, "state": files.state, "doc": files.doc, "assets": pack(&files.assets),
+        "setup": files.setup, "setup_files": pack(&files.setup_files), "note": note, "by": by})
+}
+
 /// Saves `files` as the template's next version and returns its number. An
 /// existing version is never changed, and no copy is.
 pub fn save(home: &Path, name: &str, files: &Files, note: &str, by: &str) -> Result<u64, Error> {

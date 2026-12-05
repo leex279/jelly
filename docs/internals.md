@@ -317,6 +317,57 @@ show FILE`), and an undo that takes back a view or verbs. `make --replace
 --template` links an existing jelly again; without `--state` it keeps its state.
 Removing a template is refused while a jelly is made from it.
 
+## Catalogs
+
+A catalog is a git repo, or a folder, of items that a person adds with `jelly
+catalog --add`. All of it is on the CLI side (`catalog.rs`): the daemon runs no git
+and gains no route, so "no request chooses a command" still holds. Installs go
+through the routes that already save a template (`PUT /api/templates/{name}`) and
+a named design (`PUT /api/designs/{name}`), with no new kind of change, so the
+relay and `tests/ops.json` do not change.
+
+State is in the CLI's home (the one `jelly use` saves to): the list in
+`catalogs.json`, a clone per catalog in `catalogs/<name>/` (a folder is linked in
+place and never copied or deleted), and a receipt per installed item in
+`catalogs/installed/<kind>/<name>.json`: `{schemaVersion, catalog, source, commit,
+tag?, item, installedAt, installed: {version}}`. A catalog cannot be named
+`installed`. A clone is `git clone --depth 1` into a hidden staging folder and a
+rename, so there is a catalog or nothing. `--update` fetches one commit and reads
+the new manifest before it moves the checkout. git runs without prompts and
+without a transport that runs a command, and a source that starts with `-` is
+refused. The receipt is written last, after the daemon accepted the install, so it
+always names something that is there. Removing a catalog is refused while a
+receipt names it.
+
+A repo has `jelly-catalog.json` and items, each a folder with `jelly-item.json`,
+`{schemaVersion: 1, kind, name, description, compatibility: {jelly}}`; the item
+names its kind, the folder is only where it was found. `compatibility.jelly` is a
+strict range, `>=X[.Y[.Z]]` and `<X[.Y[.Z]]` joined by commas, compared with this
+jelly's version without its `+N`; a range that does not parse is an error and never
+matches everything. Unknown keys are dropped and `--check` warns about them. A
+change that older jellies would misread bumps `schemaVersion`, and a manifest with
+a newer one is listed, never installed. Before anything in an item is read, its
+tree is checked: only regular files and folders, no symlink, nested repository,
+`..`, `\` or `:` in a name.
+
+The `KINDS` table is the one place that knows a kind: its name, its folder, its
+`Safety` and three functions: `read` judges the files, `installed` says
+missing, same or differs against the daemon, and `install` puts the item in
+through a route. The commands, the listing, the receipts and `--check` loop over
+the table, and a unit test runs them with a kind only the test has. A kind joins
+with its entry and its tests. `Inert` kinds only store files. A kind that is
+`Runs` (sets up something that runs, such as a feed) must show what will run,
+needs `--yes`, and writes only through the CLI command that already exists for
+it (`jelly feed` writes `feeds.json`), never through a daemon route. Templates
+and designs ship; an unknown kind is reported as needing a newer jelly.
+
+A template installs as a new version only when its files differ from the newest
+version; its note is `from <catalog> @<sha>`. A design in use that differs is
+refused without `--yes`, because a named design reaches every project that uses it
+at once. `jelly template T --out` writes `jelly-item.json`, so a template is
+published by `--out` into a clone; `--set` ignores that file except to check that
+it names the same template.
+
 ## Shared jellies
 
 While a jelly is shared, the copy on the relay (`relay/`) is the live one.
