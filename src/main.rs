@@ -291,7 +291,16 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
             let made = ev["jelly"].as_str().unwrap_or(&name).to_string();
             report(ev)?;
             let linked = &get(&api(&format!("/{made}")))?["template"];
-            output(format_args!("{made}: made from template {t} v{}. `jelly template {t}` lists its copies; `jelly template {t} --upgrade {made}` moves it to a newer version\n", linked["version"]))
+            output(format_args!("{made}: made from template {t} v{}. `jelly template {t}` lists its copies; `jelly template {t} --upgrade {made}` moves it to a newer version\n", linked["version"]))?;
+            // A template that says how its data is set up: the agent making a copy is the one to do it.
+            let v = get(&format!("{}/api/templates/{}/{}", cli.url, encode(&t), linked["version"]))?;
+            if v["setup"].as_str().is_some_and(|s| !s.trim().is_empty()) {
+                let files = v["setup_files"].as_object().map_or(0, |f| f.len());
+                let with = if files > 0 { format!(" and setup/ ({files} files)") } else { String::new() };
+                output(format_args!("{t} says how to feed {made} its data: `jelly template {t} --out DIR --to {}` writes {}{with}; follow DIR/{}\n",
+                    linked["version"], template::SETUP, template::SETUP))?;
+            }
+            Ok(())
         }
         Cmd::Make { name, from, recipe, view, verbs, state, replace, about, template: None } => {
             let recipe = recipe.map(|r| recipes::get(&r)).transpose()?;
@@ -487,15 +496,21 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
                 Err(_) => json!({}),
             };
             let doc = std::fs::read_to_string(file(template::DOC)).unwrap_or_default();
-            let mut assets = serde_json::Map::new();
-            let mut paths: Vec<PathBuf> = std::fs::read_dir(file("assets")).into_iter().flatten().flatten().map(|f| f.path()).filter(|p| p.is_file()).collect();
-            paths.sort();
-            for p in paths {
-                let name = p.file_name().and_then(|n| n.to_str()).ok_or_else(|| format!("{}: not a file name", p.display()))?.to_string();
-                let bytes = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-                assets.insert(name, json!(base64::engine::general_purpose::STANDARD.encode(bytes)));
-            }
-            let body = json!({"view": view, "verbs": verbs, "state": state, "doc": doc, "assets": assets, "note": note.unwrap_or_default(), "by": by});
+            let setup = std::fs::read_to_string(file(template::SETUP)).unwrap_or_default();
+            // A folder's files, by name, in base64.
+            let folder = |sub: &str| -> Result<serde_json::Map<String, Value>, String> {
+                let mut out = serde_json::Map::new();
+                let mut paths: Vec<PathBuf> = std::fs::read_dir(file(sub)).into_iter().flatten().flatten().map(|f| f.path()).filter(|p| p.is_file()).collect();
+                paths.sort();
+                for p in paths {
+                    let name = p.file_name().and_then(|n| n.to_str()).ok_or_else(|| format!("{}: not a file name", p.display()))?.to_string();
+                    let bytes = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+                    out.insert(name, json!(base64::engine::general_purpose::STANDARD.encode(bytes)));
+                }
+                Ok(out)
+            };
+            let body = json!({"view": view, "verbs": verbs, "state": state, "doc": doc, "assets": folder("assets")?,
+                "setup": setup, "setup_files": folder("setup")?, "note": note.unwrap_or_default(), "by": by});
             let saved = send("PUT", &format!("{}/api/templates/{}", cli.url, encode(&t)), body)?;
             if json {
                 return print(saved);
@@ -527,14 +542,32 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
             write("verbs.js", v["verbs"].as_str().unwrap_or(""))?;
             write("state.json", &serde_json::to_string_pretty(&v["state"]).unwrap_or_default())?;
             write(template::DOC, v["doc"].as_str().unwrap_or(""))?;
-            let assets = v["assets"].as_object().cloned().unwrap_or_default();
-            for (file, b64) in &assets {
-                store::valid_file(file).map_err(|e| format!("cannot store asset {file} here: {e}"))?;
-                let bytes = base64::engine::general_purpose::STANDARD.decode(b64.as_str().unwrap_or("")).map_err(|e| format!("asset {file}: {e}"))?;
-                std::fs::write(dir.join("assets").join(file), bytes).map_err(|e| format!("{file}: {e}"))?;
+            let unpack = |key: &str, sub: &str| -> Result<usize, String> {
+                let files = v[key].as_object().cloned().unwrap_or_default();
+                if !files.is_empty() {
+                    std::fs::create_dir_all(dir.join(sub)).map_err(|e| format!("{}: {e}", dir.join(sub).display()))?;
+                }
+                for (file, b64) in &files {
+                    store::valid_file(file).map_err(|e| format!("cannot store {sub}/{file} here: {e}"))?;
+                    let bytes = base64::engine::general_purpose::STANDARD.decode(b64.as_str().unwrap_or("")).map_err(|e| format!("{sub}/{file}: {e}"))?;
+                    std::fs::write(dir.join(sub).join(file), bytes).map_err(|e| format!("{sub}/{file}: {e}"))?;
+                }
+                Ok(files.len())
+            };
+            let assets = unpack("assets", "assets")?;
+            let setup = v["setup"].as_str().filter(|s| !s.trim().is_empty());
+            let setup_line = match setup {
+                Some(text) => {
+                    write(template::SETUP, text)?;
+                    format!("  {}  setup/ ({})", template::SETUP, unpack("setup_files", "setup")?)
+                }
+                None => String::new(),
+            };
+            output(format_args!("{}/  view.html  verbs.js  state.json  {}  assets/ ({assets}){setup_line}  (template {t} v{n})\n", dir.display(), template::DOC))?;
+            if setup.is_some() {
+                output(format_args!("To set up what feeds a copy, follow {}\n", dir.join(template::SETUP).display()))?;
             }
-            output(format_args!("{}/  view.html  verbs.js  state.json  {}  assets/ ({})  (template {t} v{n})\nEdit, then: jelly template {t} --set {} --note \"what changed\"; or make an unlinked jelly: jelly make NAME --from {}\n",
-                dir.display(), template::DOC, assets.len(), dir.display(), dir.display()))
+            output(format_args!("Edit, then: jelly template {t} --set {} --note \"what changed\"; or make an unlinked jelly: jelly make NAME --from {}\n", dir.display(), dir.display()))
         }
         Cmd::Template { name: Some(t), upgrade, all, to, .. } if all || !upgrade.is_empty() => {
             let copies = if all { json!("all") } else { json!(upgrade.iter().map(|c| id(c)).collect::<Result<Vec<_>, _>>()?) };
@@ -569,6 +602,10 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
             let latest = info["latest"].as_u64().unwrap_or(0);
             let doc = info["doc"].as_str().unwrap_or("").trim_end();
             output(format_args!("{}\n\n", if doc.is_empty() { "(no TEMPLATE.md)" } else { doc }))?;
+            if let Some(files) = info["setup"]["files"].as_array() {
+                let with = if files.is_empty() { String::new() } else { format!(" and setup/ ({} files)", files.len()) };
+                output(format_args!("Setup: v{latest} says how to feed a copy its data in {}{with}: `jelly template {t} --out DIR` writes them\n\n", template::SETUP))?;
+            }
             output(format_args!("Versions:\n"))?;
             for v in info["versions"].as_array().into_iter().flatten() {
                 let note = v["note"].as_str().filter(|n| !n.is_empty()).map(|n| format!(" · {n}")).unwrap_or_default();

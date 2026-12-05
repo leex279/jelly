@@ -138,7 +138,8 @@ pub enum Cmd {
         name: Option<String>,
         /// Save a new version from a folder with view.html, verbs.js, state.json
         /// (the example state), TEMPLATE.md and assets/, such as `jelly pull`
-        /// writes. No copy changes.
+        /// writes, and optionally SETUP.md with setup/: how an agent sets up what
+        /// feeds a copy, and the scripts for it. No copy changes.
         #[arg(long, requires = "name", conflicts_with_all = ["upgrade", "all", "out", "rm"])]
         set: Option<PathBuf>,
         /// What changed in this version, with --set.
@@ -154,7 +155,7 @@ pub enum Cmd {
         /// The version for --upgrade (an older one rolls back) or --out.
         #[arg(long)]
         to: Option<u64>,
-        /// Write a version's files into this folder.
+        /// Write a version's files into this folder, SETUP.md and setup/ included.
         #[arg(long, requires = "name", conflicts_with = "rm")]
         out: Option<PathBuf>,
         /// Remove the template and all its versions; refused while a jelly is made from it.

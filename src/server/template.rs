@@ -21,6 +21,22 @@ fn copies(store: &Store, name: &str) -> Vec<(String, u64)> {
     store.list().filter_map(|j| j.template.as_ref().filter(|t| t.name == name).map(|t| (j.name.clone(), t.version))).collect()
 }
 
+fn b64(files: &[(String, Vec<u8>)]) -> BTreeMap<String, String> {
+    files.iter().map(|(f, b)| (f.clone(), base64::engine::general_purpose::STANDARD.encode(b))).collect()
+}
+
+fn unb64(what: &str, files: BTreeMap<String, String>) -> Result<Vec<(String, Vec<u8>)>, ApiError> {
+    files.into_iter().map(|(file, text)| {
+        let bytes = base64::engine::general_purpose::STANDARD.decode(text.as_bytes()).map_err(|e| Error::Invalid(format!("{what} {file} is not base64: {e}")))?;
+        Ok((file, bytes))
+    }).collect()
+}
+
+/// Whether a version says how to set up what feeds a copy, and with how many files.
+fn setup_json(files: &Files) -> Value {
+    if files.setup.trim().is_empty() { Value::Null } else { json!({"files": files.setup_files.iter().map(|(f, _)| f).collect::<Vec<_>>()}) }
+}
+
 fn copies_json(copies: &[(String, u64)]) -> Value {
     json!(copies.iter().map(|(j, v)| json!({"jelly": j, "version": v})).collect::<Vec<_>>())
 }
@@ -43,14 +59,14 @@ pub(super) async fn show(State(app): State<Shared>, Path(name): Path<String>) ->
     let versions = tpl::versions(&home, &name)?;
     let latest = versions.last().map_or(0, |v| v.version);
     let (_, files) = tpl::read(&home, &name, Some(latest))?;
-    Ok(Json(json!({"name": name, "about": tpl::about(&files.doc), "doc": files.doc, "latest": latest, "versions": versions, "copies": copies_json(&copies(&store, &name))})))
+    Ok(Json(json!({"name": name, "about": tpl::about(&files.doc), "doc": files.doc, "latest": latest, "versions": versions, "copies": copies_json(&copies(&store, &name)), "setup": setup_json(&files)})))
 }
 
-/// One version's files, assets in base64: what `jelly template T --out` writes.
+/// One version's files, assets and setup files in base64: what `jelly template T --out` writes.
 pub(super) async fn version(State(app): State<Shared>, Path((name, n)): Path<(String, u64)>) -> Result<Json<Value>, ApiError> {
     let (n, files) = tpl::read(&home(&app), &name, Some(n))?;
-    let assets: BTreeMap<String, String> = files.assets.iter().map(|(f, b)| (f.clone(), base64::engine::general_purpose::STANDARD.encode(b))).collect();
-    Ok(Json(json!({"name": name, "version": n, "view": files.view, "verbs": files.verbs, "state": files.state, "doc": files.doc, "assets": assets})))
+    Ok(Json(json!({"name": name, "version": n, "view": files.view, "verbs": files.verbs, "state": files.state, "doc": files.doc,
+        "assets": b64(&files.assets), "setup": files.setup, "setup_files": b64(&files.setup_files)})))
 }
 
 #[derive(Deserialize)]
@@ -64,6 +80,12 @@ pub(super) struct SaveReq {
     /// File name to its bytes in base64.
     #[serde(default)]
     assets: BTreeMap<String, String>,
+    /// SETUP.md, optional.
+    #[serde(default)]
+    setup: String,
+    /// The files in `setup/`, file name to its bytes in base64.
+    #[serde(default)]
+    setup_files: BTreeMap<String, String>,
     #[serde(default)]
     note: String,
     by: Option<String>,
@@ -73,13 +95,8 @@ pub(super) struct SaveReq {
 /// someone upgrades it.
 pub(super) async fn save(State(app): State<Shared>, Path(name): Path<String>, Json(r): Json<SaveReq>) -> Result<Json<Value>, ApiError> {
     let by = by(r.by)?;
-    let mut assets = Vec::new();
-    for (file, b64) in r.assets {
-        let bytes = base64::engine::general_purpose::STANDARD.decode(b64.as_bytes()).map_err(|e| Error::Invalid(format!("asset {file} is not base64: {e}")))?;
-        assets.push((file, bytes));
-    }
     let state = if r.state.is_null() { json!({}) } else { r.state };
-    let files = Files { view: r.view, verbs: r.verbs, state, doc: r.doc, assets };
+    let files = Files { view: r.view, verbs: r.verbs, state, doc: r.doc, assets: unb64("asset", r.assets)?, setup: r.setup, setup_files: unb64("setup file", r.setup_files)? };
     let home = home(&app);
     let _one = SAVING.lock().await;
     let n = tpl::save(&home, &name, &files, &r.note, &by)?;

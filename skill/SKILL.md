@@ -356,6 +356,14 @@ jelly template factory-run --rm            # refused while a jelly is made from 
 - **TEMPLATE.md is the contract:** what the template is for, every state key it
   reads, which are each project's settings, and how data comes in. Its first line
   is the template's description.
+- **SETUP.md, when data has to be wired up.** A template whose copies are fed by
+  scripts, schedules or a repo's own files can say how, so the next agent sets a
+  copy up without rediscovering it: put `SETUP.md` (prerequisites, the settings
+  to give, each script and how to start, stop and check it, which keys an agent
+  writes by hand and by what rules) and its scripts in `setup/` beside
+  TEMPLATE.md. They are saved with the version but never copied into a copy or
+  served. `jelly make --template` and `jelly template T` say when a version has
+  them, and `jelly template T --out DIR` writes them: follow `DIR/SETUP.md`.
 - **Tolerate missing keys.** A copy made from an older version, or upgraded,
   may lack a key the new view reads: show an empty part, never throw. After an
   upgrade, `jelly look COPY` each copy it printed.
