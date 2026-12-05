@@ -88,6 +88,18 @@ pub struct Jelly {
     /// button shows it; `send` sets it back to zero.
     #[serde(default)]
     pub unsent: u32,
+    /// The template version whose view and verbs this jelly shows, if it was
+    /// made from one (`jelly make --template`). Set and cleared by
+    /// `set_template`; a shape by hand or an undo of one unlinks it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template: Option<TemplateRef>,
+}
+
+/// Which template version a jelly shows.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct TemplateRef {
+    pub name: String,
+    pub version: u64,
 }
 
 /// One ask for the person's attention. It wants an option or words, or, when
@@ -430,6 +442,8 @@ pub enum EventKind {
     Shape,
     Undo,
     Keep,
+    /// The jelly was linked to a template version, or unlinked (`set_template`).
+    Template,
     Move,
     Remove,
     Archive,
@@ -548,6 +562,10 @@ impl Event {
             EventKind::Note => format!("left a note: {}", clip(s(&a))),
             EventKind::Move => format!("moved here from {}", s(&a["from"])),
             EventKind::Keep => if a == Value::Bool(true) { "kept it".into() } else { "stopped keeping it".into() },
+            EventKind::Template => match (a["name"].as_str(), a["version"].as_u64()) {
+                (Some(t), Some(v)) => format!("linked it to template {t} v{v}"),
+                _ => "unlinked it from its template".into(),
+            },
             EventKind::Asset => format!("{} {}", if a["removed"] == Value::Bool(true) { "removed" } else { "added" }, s(&a["file"])),
             EventKind::Make => "made it".into(),
             EventKind::Shape => "shaped it".into(),
@@ -751,6 +769,7 @@ impl Store {
             working: None,
             notes: Vec::new(),
             unsent: 0,
+            template: None,
         };
         let previous_entry = self.jellies.insert(name.into(), Entry { jelly, steps: Vec::new(), history_from: 1 });
         self.commit(name, EventKind::Make, by, None, None, vec![String::new()], previous_entry)
@@ -845,6 +864,11 @@ impl Store {
         let mut changed = Vec::new();
         diff(&entry.jelly.state, &state, &mut String::new(), &mut changed);
         entry.jelly.state = state;
+        // A view or verbs taken back are no longer the template version the
+        // jelly names, so it is unlinked, as by a shape by hand.
+        if step.view.is_some() || step.verbs.is_some() {
+            entry.jelly.template = None;
+        }
         if let Some(v) = step.view {
             entry.jelly.view = v;
         }
@@ -1295,6 +1319,15 @@ impl Store {
         let previous_entry = self.jellies.get(name).cloned();
         self.entry(name)?.jelly.working = what.map(|w| serde_json::json!({"what": w, "by": by, "at_ms": now_ms()}));
         self.commit(name, EventKind::Working, by, None, what.map(|w| Value::String(w.into())), Vec::new(), previous_entry)
+    }
+
+    /// Links the jelly to a template version, or unlinks it with `None`. Like
+    /// `keep`, it is about the jelly, not part of it: no version, no undo step.
+    pub fn set_template(&mut self, name: &str, template: Option<TemplateRef>, by: &str) -> Result<Event, Error> {
+        let previous_entry = self.jellies.get(name).cloned();
+        let args = serde_json::to_value(&template).unwrap_or_default();
+        self.entry(name)?.jelly.template = template;
+        self.commit(name, EventKind::Template, by, None, Some(args), Vec::new(), previous_entry)
     }
 
     pub fn keep(&mut self, name: &str, kept: bool, by: &str) -> Result<Event, Error> {
@@ -1999,6 +2032,30 @@ fn now_ms() -> u64 {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_template_link_is_kept_beside_the_jelly_and_older_files_load_without_one() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = Store::open(d.path()).unwrap();
+        s.make("c", "<p>1</p>".into(), "const verbs = {};".into(), json!({"n": 1}), "agent", false, "", "p").unwrap();
+        let link = TemplateRef { name: "factory-run".into(), version: 2 };
+        let ev = s.set_template("p:c", Some(link.clone()), "agent").unwrap();
+        assert_eq!((ev.kind, ev.version), (EventKind::Template, 1), "linking bumps no version");
+        assert_eq!(ev.describe(), "linked it to template factory-run v2");
+        assert_eq!(s.get("p:c").unwrap().template, Some(link));
+        let ev = s.set_template("p:c", None, "agent").unwrap();
+        assert_eq!(ev.describe(), "unlinked it from its template");
+        assert!(s.undo("p:c", "agent").is_err(), "nothing to undo: a link is no undo step");
+
+        // A jelly saved before templates existed has no `template` field.
+        let path = s.path("p:c");
+        let mut file: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(file.get("template").is_none(), "an unlinked jelly does not write the field");
+        file.as_object_mut().unwrap().insert("extra".into(), json!(true));
+        fs::write(&path, file.to_string()).unwrap();
+        drop(s);
+        assert_eq!(Store::open(d.path()).unwrap().get("p:c").unwrap().template, None);
+    }
 
     const VERBS: &str = "const verbs = { label(s, { id, value }) { s.labels[id] = value; } };";
 

@@ -538,6 +538,11 @@ pub(super) fn summary(app: &App, j: &crate::store::Jelly) -> String {
     for e in &mine {
         line(&mut out, format!("person   {} {}{}", ago(e.at_ms), viewer(&e.by).map(|n| format!("{n} ")).unwrap_or_default(), e.describe()));
     }
+    if let Some(t) = &j.template {
+        let latest = crate::template::latest(app.store.lock().expect("store lock").home(), &t.name).unwrap_or(t.version);
+        let newer = if latest > t.version { format!("; v{latest} is out: jelly template {} --upgrade {}", t.name, j.name) } else { String::new() };
+        line(&mut out, format!("template {} v{}{newer} · a new view or verbs by hand unlinks it", t.name, t.version));
+    }
     let project = j.project();
     if app.store.lock().expect("store lock").design_of(project).is_some() {
         line(&mut out, format!("design   project {project} has a DESIGN.md: jelly design · its tokens as CSS variables at assets/design.css"));
