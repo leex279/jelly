@@ -29,6 +29,7 @@ mod feed;
 mod hear;
 mod look;
 mod share;
+mod template;
 mod update;
 mod wake;
 
@@ -356,6 +357,13 @@ fn router(app: Shared) -> Router {
         .route("/api/projects/{project}", axum::routing::delete(remove_project))
         .route("/api/projects/{project}/move", post(move_project))
         .route("/api/projects/{project}/design", get(get_design).put(put_design))
+        .route("/api/projects/{project}/design/uses", axum::routing::put(use_design))
+        .route("/api/designs", get(designs))
+        .route("/api/designs/{name}", get(get_named_design).put(put_named_design).delete(remove_named_design))
+        .route("/api/templates", get(template::list))
+        .route("/api/templates/{name}", get(template::show).put(template::save).delete(template::remove).layer(DefaultBodyLimit::max(64 * 1024 * 1024)))
+        .route("/api/templates/{name}/upgrade", post(template::upgrade))
+        .route("/api/templates/{name}/{version}", get(template::version))
         .route("/p/{project}/DESIGN.md", get(get_design))
         .route("/p/{project}/design.css", get(design_css))
         .route("/api/asks", get(asks_list))
@@ -439,6 +447,15 @@ impl From<String> for ApiError {
         ApiError::Store(Error::Invalid(e))
     }
 }
+impl ApiError {
+    /// What went wrong, in words, as the response's `error` says it.
+    fn message(&self) -> String {
+        match self {
+            Self::Store(e) => e.to_string(),
+            Self::Conflict(m) | Self::Internal(m) => m.clone(),
+        }
+    }
+}
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (status, message) = match self {
@@ -465,6 +482,9 @@ fn by(by: Option<String>) -> Result<String, Error> {
 
 async fn list(State(app): State<Shared>) -> Json<Value> {
     let store = app.store.lock().expect("store lock");
+    // Each template's newest version, read once however many copies it has.
+    let mut latest = std::collections::HashMap::new();
+    let mut newest = |name: &str| *latest.entry(name.to_string()).or_insert_with(|| crate::template::latest(store.home(), name).ok());
     // The page that shows the jellies is internal; it is not one of yours.
     Json(json!(store
         .list()
@@ -483,6 +503,8 @@ async fn list(State(app): State<Shared>) -> Json<Value> {
             // When it will be archived if nobody keeps or touches it; null when it will not.
             "archives_ms": j.archives_ms(ARCHIVE_AFTER_MS),
             "poster": store.assets(&j.name).into_iter().find(|f| f.starts_with("poster.")),
+            "template": j.template,
+            "template_latest": j.template.as_ref().and_then(|t| newest(&t.name)),
         }))
         .collect::<Vec<_>>()))
 }
@@ -508,7 +530,10 @@ async fn state(State(app): State<Shared>, Path(name): Path<String>, Query(q): Qu
 #[derive(Deserialize)]
 struct CreateReq {
     name: String,
+    /// Not given with `template`, which supplies both.
+    #[serde(default)]
     view: String,
+    #[serde(default)]
     verbs: String,
     #[serde(default)]
     state: Value,
@@ -519,9 +544,15 @@ struct CreateReq {
     about: String,
     #[serde(default)]
     project: String,
+    /// Make it from this template version, linked to it (`jelly make --template`).
+    #[serde(default)]
+    template: Option<template::TemplatePick>,
 }
 
-async fn create(State(app): State<Shared>, Json(r): Json<CreateReq>) -> Result<Json<Event>, ApiError> {
+async fn create(State(app): State<Shared>, Json(mut r): Json<CreateReq>) -> Result<Json<Event>, ApiError> {
+    if let Some(pick) = r.template.take() {
+        return template::make(&app, r, pick).await;
+    }
     let state = if r.state.is_null() { json!({}) } else { r.state };
     app.change(|s| s.make(&r.name, r.view, r.verbs, state, &by(r.by)?, r.replace, &r.about, &r.project))
 }
@@ -572,8 +603,18 @@ struct ShapeReq {
     by: Option<String>,
 }
 
+/// A shape by hand. A jelly made from a template no longer shows its version
+/// after a new view or verbs, so it is unlinked from it (`jelly template
+/// --upgrade` reshapes copies through `apply` and keeps them linked).
 async fn shape(State(app): State<Shared>, Path(name): Path<String>, Json(r): Json<ShapeReq>) -> Result<Json<Event>, ApiError> {
-    apply(&app, &name, Change { by: by(r.by)?, op: Op::Shape { view: r.view, verbs: r.verbs, about: r.about } }).await
+    let by = by(r.by)?;
+    let layout = r.view.is_some() || r.verbs.is_some();
+    let shaped = apply(&app, &name, Change { by: by.clone(), op: Op::Shape { view: r.view, verbs: r.verbs, about: r.about } }).await?;
+    let linked = app.store.lock().expect("store lock").get(&name).is_ok_and(|j| j.template.is_some());
+    if layout && linked {
+        let _ = app.change(|s| s.set_template(&name, None, &by))?;
+    }
+    Ok(shaped)
 }
 
 #[derive(Deserialize)]
@@ -825,11 +866,17 @@ async fn list_assets(State(app): State<Shared>, Path(name): Path<String>) -> Res
 }
 
 async fn put_asset(State(app): State<Shared>, Path((name, file)): Path<(String, String)>, Query(q): Query<AssetQ>, body: Bytes) -> Result<Json<Event>, ApiError> {
-    crate::store::valid_file(&file)?;
-    if let Some(live) = app.live(&name) {
-        share::put_asset(&app, &live, &file, body.to_vec()).await?;
+    add_asset(&app, &name, &file, body.to_vec(), &by(q.by)?).await
+}
+
+/// Saves a file beside a jelly, and on its relay too while it is shared.
+async fn add_asset(app: &Shared, name: &str, file: &str, bytes: Vec<u8>, by: &str) -> Result<Json<Event>, ApiError> {
+    crate::store::valid_file(file)?;
+    app.store.lock().expect("store lock").get(name)?;
+    if let Some(live) = app.live(name) {
+        share::put_asset(app, &live, file, bytes.clone()).await?;
     }
-    app.change(|s| s.put_asset(&name, &file, &body, &by(q.by)?))
+    app.change(|s| s.put_asset(name, file, &bytes, by))
 }
 
 async fn remove_asset(State(app): State<Shared>, Path((name, file)): Path<(String, String)>, Query(q): Query<AssetQ>) -> Result<Json<Event>, ApiError> {
@@ -1003,17 +1050,60 @@ async fn show_full(State(app): State<Shared>, Json(r): Json<ShowReq>) -> Result<
 
 // ---- DESIGN.md per project --------------------------------------------------
 
+/// Gives the project its own DESIGN.md; a named design it used no longer applies.
 async fn put_design(State(app): State<Shared>, Path(project): Path<String>, body: String) -> Result<StatusCode, ApiError> {
-    let dir = app.store.lock().expect("store lock").project_dir(&project)?;
-    std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(dir.join("DESIGN.md"), body)).map_err(|e| Error::Invalid(format!("could not save DESIGN.md: {e}")))?;
+    app.store.lock().expect("store lock").set_design(&project, &body)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The design that applies to the project. When it is a named design, the
+/// `x-jelly-design` header names it.
 async fn get_design(State(app): State<Shared>, Path(project): Path<String>) -> Response {
-    match app.store.lock().expect("store lock").design_of(&project) {
-        Some(t) => ([(header::CONTENT_TYPE, "text/markdown; charset=utf-8")], t).into_response(),
+    let store = app.store.lock().expect("store lock");
+    let named = store.uses_design(&project);
+    match store.design_of(&project) {
+        Some(t) => {
+            let mut response = ([(header::CONTENT_TYPE, "text/markdown; charset=utf-8")], t).into_response();
+            if let Some(value) = named.and_then(|n| header::HeaderValue::from_str(&n).ok()) {
+                response.headers_mut().insert("x-jelly-design", value);
+            }
+            response
+        }
         None => (StatusCode::NOT_FOUND, format!("project {project} has no DESIGN.md")).into_response(),
     }
+}
+
+#[derive(Deserialize)]
+struct UsesReq {
+    /// The named design to use; null or "" for the project's own DESIGN.md again.
+    uses: Option<String>,
+}
+
+async fn use_design(State(app): State<Shared>, Path(project): Path<String>, Json(r): Json<UsesReq>) -> Result<StatusCode, ApiError> {
+    app.store.lock().expect("store lock").use_design(&project, r.uses.as_deref().filter(|n| !n.is_empty()))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Every named design and the projects that use it.
+async fn designs(State(app): State<Shared>) -> Json<Value> {
+    Json(json!(app.store.lock().expect("store lock").designs().into_iter()
+        .map(|(name, projects)| json!({"name": name, "projects": projects})).collect::<Vec<_>>()))
+}
+
+async fn get_named_design(State(app): State<Shared>, Path(name): Path<String>) -> Result<Response, ApiError> {
+    let text = app.store.lock().expect("store lock").design(&name)?;
+    Ok(([(header::CONTENT_TYPE, "text/markdown; charset=utf-8")], text).into_response())
+}
+
+/// Saves a named design; every project that uses it has the new one at once.
+async fn put_named_design(State(app): State<Shared>, Path(name): Path<String>, body: String) -> Result<StatusCode, ApiError> {
+    app.store.lock().expect("store lock").save_design(&name, &body)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn remove_named_design(State(app): State<Shared>, Path(name): Path<String>) -> Result<StatusCode, ApiError> {
+    app.store.lock().expect("store lock").remove_design(&name)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// The DESIGN.md tokens as CSS variables: `--color-primary`, `--rounded-md`,
@@ -1273,7 +1363,7 @@ mod tests {
     async fn create_page(app: &Shared, text: &str, replace: bool) {
         let _ = create(State(app.clone()), Json(CreateReq {
             name: "test:x".into(), view: format!("<h1>{text}</h1>"), verbs: "const verbs = {};".into(),
-            state: json!({}), by: Some("test".into()), replace, about: String::new(), project: String::new(),
+            state: json!({}), by: Some("test".into()), replace, about: String::new(), project: String::new(), template: None,
         })).await.unwrap();
     }
 

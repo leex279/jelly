@@ -327,6 +327,49 @@ jelly recipes plan --out /tmp/plan             # its files, to edit; then jelly 
 - `quiz`: several people answer in rounds against a clock while you run it.
   Join by name, vote, reveal, scores; you write later rounds from the answers.
 
+## Templates
+
+A recipe is a starting point you copy and change. A template is a jelly the
+person wants in several projects, the same layout each with that project's
+data: a factory report, a customer dashboard. Saved once, it is made in each
+project, and every copy stays linked to the version it shows. An improvement is
+saved once as a new version, and copies move to it when the person says.
+
+```bash
+jelly pull run ./run                       # a jelly that works, into a folder
+# edit: everything a project changes goes in state; write TEMPLATE.md
+jelly template factory-run --set ./run --note "first version"   # v1; no copy changes
+jelly --project shop make run --template factory-run --state shop.json   # a copy, linked to v1
+jelly template                             # each template, its newest version, copies behind
+jelly template factory-run                 # its TEMPLATE.md, versions with notes, copies with theirs
+jelly template factory-run --set ./run --note "a clear button"   # v2; copies still show v1
+jelly template factory-run --upgrade shop:run   # one copy to v2, state kept; --all for every copy
+jelly template factory-run --upgrade shop:run --to 1   # back to v1
+jelly template factory-run --out ./run --to 1   # a version's files; an unlinked copy is make --from
+jelly template factory-run --rm            # refused while a jelly is made from it
+```
+
+- **Everything one project has of its own is state or assets.** The view reads
+  the repo, the title and the data from state, never from text in the view. Data
+  comes in as with any jelly: `jelly set`, `jelly do` or `jelly feed`, which the
+  person sets up for each copy.
+- **TEMPLATE.md is the contract:** what the template is for, every state key it
+  reads, which are each project's settings, and how data comes in. Its first line
+  is the template's description.
+- **Tolerate missing keys.** A copy made from an older version, or upgraded,
+  may lack a key the new view reads: show an empty part, never throw. After an
+  upgrade, `jelly look COPY` each copy it printed.
+- **A new view or verbs by hand unlinks a copy** (`jelly shape`, `jelly dev`,
+  or an undo of an upgrade), and `shape` says so. `jelly make NAME --replace
+  --template T` links it again and keeps its state.
+- **Its own look, or the project's.** The view links `assets/design.css` (the
+  project's tokens, only variables) and reads `state.design`: `"template"`, the
+  default, keeps its own colours; `"project"` maps its variables to the tokens,
+  with its own values as fallback. Put `data-design` on `<html>` from state and
+  write `[data-design=project] { --accent: var(--color-primary, #7c3aed); }`.
+  `jelly set COPY --at /design '"project"'` turns it on for one copy. Check both
+  settings, light and dark, with `jelly look`.
+
 ## More
 
 ```bash
@@ -356,8 +399,11 @@ jelly share plan --to ana@example.com --days 7   # links work for a day unless y
 jelly unshare quiz --pin         # ends the PIN for its whole room; people already in stay; the next --pin makes a new one
 jelly unshare plan --to ana@example.com # only Ana's links stop (PIN joiners too); `jelly unshare plan` stops them all
 jelly takedown <link>            # a reported share on your relay, by its link or share id: deleted there, every link stops
-jelly design                     # this project's DESIGN.md; views link assets/design.css for its tokens
-jelly design --set DESIGN.md     # give the project a design; `jelly make` from a repo gives the repo's to the repo's own project only
+jelly design                     # the design this project uses; views link assets/design.css for its tokens
+jelly design --set DESIGN.md     # give the project its own; `jelly make` from a repo gives the repo's to the repo's own project only
+jelly design acme --set acme.md  # a named design in the jelly home; every project that uses it has a change at once
+jelly design --use acme          # this project uses design acme (a customer's look across several groups); "" for its own again
+jelly design --list              # every named design and the projects that use it; `jelly design acme --rm` when none does
 jelly keep plan                  # keep it; jellies nobody keeps are archived after a quiet week and removed 30 days later
 jelly unkeep plan                # stop keeping it
 jelly rm plan

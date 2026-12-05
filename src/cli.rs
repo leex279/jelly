@@ -65,21 +65,29 @@ pub enum Cmd {
         /// Start from a folder with view.html, verbs.js, state.json and assets/,
         /// such as what `jelly pull` or `jelly recipes NAME --out` wrote.
         /// --view, --verbs and --state replace the folder's own.
-        #[arg(long, conflicts_with = "recipe")]
+        #[arg(long, conflicts_with_all = ["recipe", "template"])]
         from: Option<PathBuf>,
         /// Start from a built-in recipe (see `jelly recipes`). --view, --verbs and
         /// --state replace the recipe's own; its example assets come only with
         /// its example state.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "template")]
         recipe: Option<String>,
-        #[arg(long, required_unless_present_any = ["from", "recipe"])]
+        /// Make a copy of a saved template (see `jelly template`), T or T@N for
+        /// version N: its view, verbs and assets, and its example state unless
+        /// --state is given. The copy stays linked to that version until
+        /// `jelly template T --upgrade` moves it. With --replace, an existing
+        /// jelly is linked and keeps its state.
+        #[arg(long, value_name = "T[@N]", conflicts_with_all = ["view", "verbs"])]
+        template: Option<String>,
+        #[arg(long, required_unless_present_any = ["from", "recipe", "template"])]
         view: Option<PathBuf>,
-        #[arg(long, required_unless_present_any = ["from", "recipe"])]
+        #[arg(long, required_unless_present_any = ["from", "recipe", "template"])]
         verbs: Option<PathBuf>,
         /// Starting state as a JSON file.
         #[arg(long)]
         state: Option<PathBuf>,
-        /// Replace an existing jelly of the same name, losing its state.
+        /// Replace an existing jelly of the same name, losing its state (with
+        /// --template it keeps its state unless --state is given).
         #[arg(long)]
         replace: bool,
         /// One line on what this jelly is for, shown above it on the jelly page.
@@ -120,6 +128,38 @@ pub enum Cmd {
         /// Write the recipe's files into this folder to edit, then `jelly make NAME --from DIR`.
         #[arg(long, requires = "name")]
         out: Option<PathBuf>,
+    },
+    /// Templates: a jelly's layout saved once and made in many projects, each
+    /// copy with its own state. Without a NAME, list them; with one, print its
+    /// TEMPLATE.md, its versions and its copies. A recipe is a starting point
+    /// you copy; a template stays linked, and its copies move to a new version
+    /// when you upgrade them.
+    Template {
+        name: Option<String>,
+        /// Save a new version from a folder with view.html, verbs.js, state.json
+        /// (the example state), TEMPLATE.md and assets/, such as `jelly pull`
+        /// writes. No copy changes.
+        #[arg(long, requires = "name", conflicts_with_all = ["upgrade", "all", "out", "rm"])]
+        set: Option<PathBuf>,
+        /// What changed in this version, with --set.
+        #[arg(long, requires = "set")]
+        note: Option<String>,
+        /// Move these copies to the newest version (or --to N); each keeps its state.
+        /// `--upgrade --all` (or `--all`) moves every copy.
+        #[arg(long, num_args = 0.., requires = "name", conflicts_with_all = ["out", "rm"])]
+        upgrade: Vec<String>,
+        /// Move every copy.
+        #[arg(long, requires = "name", conflicts_with_all = ["out", "rm"])]
+        all: bool,
+        /// The version for --upgrade (an older one rolls back) or --out.
+        #[arg(long)]
+        to: Option<u64>,
+        /// Write a version's files into this folder.
+        #[arg(long, requires = "name", conflicts_with = "rm")]
+        out: Option<PathBuf>,
+        /// Remove the template and all its versions; refused while a jelly is made from it.
+        #[arg(long, requires = "name")]
+        rm: bool,
     },
     /// Call a verb, exactly as a button in the view would.
     Do {
@@ -323,12 +363,30 @@ pub enum Cmd {
         name: String,
         dir: Option<PathBuf>,
     },
-    /// Print this project's DESIGN.md, or set it with --set FILE. Views in the
-    /// project use its tokens as CSS variables: <link rel="stylesheet" href="assets/design.css">.
-    /// `jelly make` from a repo gives the repo's DESIGN.md to the repo's own project only.
+    /// Print the design that applies to this project, or give it its own with
+    /// --set FILE. Views in the project use its tokens as CSS variables:
+    /// <link rel="stylesheet" href="assets/design.css">. A named design lives in
+    /// the jelly home for any project to use: `jelly design NAME --set FILE`
+    /// saves one, `jelly design --use NAME` makes this project use it, and a
+    /// change to it reaches every project that uses it. `jelly make` from a repo
+    /// gives the repo's DESIGN.md to the repo's own project only, and never to a
+    /// project that uses a named design.
     Design {
-        #[arg(long)]
+        /// A named design: print it, or save it with --set, or remove it with --rm.
+        name: Option<String>,
+        /// A DESIGN.md: the project's own (it stops using a named design), or with
+        /// NAME the named design's new text.
+        #[arg(long, conflicts_with_all = ["rm", "list", "use_"])]
         set: Option<PathBuf>,
+        /// Make this project use the named design; "" goes back to its own DESIGN.md.
+        #[arg(long = "use", value_name = "NAME", conflicts_with_all = ["name", "rm", "list"])]
+        use_: Option<String>,
+        /// Remove the named design; refused while a project uses it.
+        #[arg(long, requires = "name", conflicts_with = "list")]
+        rm: bool,
+        /// Every named design and the projects that use it.
+        #[arg(long, conflicts_with = "name")]
+        list: bool,
     },
     /// Take back an ask that no longer applies.
     Unask { name: String, id: String },

@@ -88,6 +88,18 @@ pub struct Jelly {
     /// button shows it; `send` sets it back to zero.
     #[serde(default)]
     pub unsent: u32,
+    /// The template version whose view and verbs this jelly shows, if it was
+    /// made from one (`jelly make --template`). Set and cleared by
+    /// `set_template`; a shape by hand or an undo of one unlinks it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template: Option<TemplateRef>,
+}
+
+/// Which template version a jelly shows.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct TemplateRef {
+    pub name: String,
+    pub version: u64,
 }
 
 /// One ask for the person's attention. It wants an option or words, or, when
@@ -430,6 +442,8 @@ pub enum EventKind {
     Shape,
     Undo,
     Keep,
+    /// The jelly was linked to a template version, or unlinked (`set_template`).
+    Template,
     Move,
     Remove,
     Archive,
@@ -548,6 +562,10 @@ impl Event {
             EventKind::Note => format!("left a note: {}", clip(s(&a))),
             EventKind::Move => format!("moved here from {}", s(&a["from"])),
             EventKind::Keep => if a == Value::Bool(true) { "kept it".into() } else { "stopped keeping it".into() },
+            EventKind::Template => match (a["name"].as_str(), a["version"].as_u64()) {
+                (Some(t), Some(v)) => format!("linked it to template {t} v{v}"),
+                _ => "unlinked it from its template".into(),
+            },
             EventKind::Asset => format!("{} {}", if a["removed"] == Value::Bool(true) { "removed" } else { "added" }, s(&a["file"])),
             EventKind::Make => "made it".into(),
             EventKind::Shape => "shaped it".into(),
@@ -751,6 +769,7 @@ impl Store {
             working: None,
             notes: Vec::new(),
             unsent: 0,
+            template: None,
         };
         let previous_entry = self.jellies.insert(name.into(), Entry { jelly, steps: Vec::new(), history_from: 1 });
         self.commit(name, EventKind::Make, by, None, None, vec![String::new()], previous_entry)
@@ -845,6 +864,11 @@ impl Store {
         let mut changed = Vec::new();
         diff(&entry.jelly.state, &state, &mut String::new(), &mut changed);
         entry.jelly.state = state;
+        // A view or verbs taken back are no longer the template version the
+        // jelly names, so it is unlinked, as by a shape by hand.
+        if step.view.is_some() || step.verbs.is_some() {
+            entry.jelly.template = None;
+        }
         if let Some(v) = step.view {
             entry.jelly.view = v;
         }
@@ -1000,7 +1024,8 @@ impl Store {
     /// Renames a project, or merges it into one that exists: every jelly in
     /// `from` moves to `to` as `set_project` moves one, so each name changes
     /// from `from:name` to `to:name`. Nothing moves if a name is taken in `to`.
-    /// `to` keeps its own DESIGN.md if it has one, else it gets `from`'s.
+    /// `to` keeps its own design (a DESIGN.md or a named one) if it has one,
+    /// else it gets `from`'s.
     pub fn move_project(&mut self, from: &str, to: &str, by: &str) -> Result<Vec<Event>, BatchError> {
         let (from_dir, to_dir) = (self.project_dir(from)?, self.project_dir(to)?);
         if from == to {
@@ -1022,11 +1047,14 @@ impl Store {
             }
         }
         if from_dir.exists() {
-            let (design, kept) = (from_dir.join("DESIGN.md"), to_dir.join("DESIGN.md"));
+            // `to` keeps the design it has, its own or a named one; with none it takes `from`'s.
+            let has_design = |dir: &Path| dir.join("DESIGN.md").exists() || dir.join("design.json").exists();
             let moved = if !to_dir.exists() {
                 fs::create_dir_all(self.dir.join("projects")).and_then(|()| fs::rename(&from_dir, &to_dir))
-            } else if design.exists() && !kept.exists() {
-                fs::rename(&design, &kept).and_then(|()| fs::remove_dir_all(&from_dir))
+            } else if has_design(&from_dir) && !has_design(&to_dir) {
+                ["DESIGN.md", "design.json"].iter().filter(|f| from_dir.join(f).exists())
+                    .try_for_each(|f| fs::rename(from_dir.join(f), to_dir.join(f)))
+                    .and_then(|()| fs::remove_dir_all(&from_dir))
             } else {
                 fs::remove_dir_all(&from_dir)
             };
@@ -1097,12 +1125,94 @@ impl Store {
         &self.dir
     }
 
-    /// The DESIGN.md of a project, if it has one.
+    /// The design that applies to a project: the named design it uses
+    /// (`use_design`), else its own DESIGN.md, if either.
     pub fn design_of(&self, project: &str) -> Option<String> {
         if project.is_empty() {
             return None;
         }
-        fs::read_to_string(self.project_dir(project).ok()?.join("DESIGN.md")).ok()
+        match self.uses_design(project) {
+            Some(name) => self.design(&name).ok(),
+            None => fs::read_to_string(self.project_dir(project).ok()?.join("DESIGN.md")).ok(),
+        }
+    }
+
+    /// Gives a project its own DESIGN.md. A named design it used no longer applies.
+    pub fn set_design(&self, project: &str, text: &str) -> Result<(), Error> {
+        let dir = self.project_dir(project)?;
+        fs::create_dir_all(&dir).and_then(|()| write_atomic(&dir.join("DESIGN.md"), text.as_bytes()))
+            .map_err(|e| Error::Invalid(format!("could not save DESIGN.md: {e}")))?;
+        self.use_design(project, None)
+    }
+
+    /// Where a named design lives: `designs/<name>.md` in the home.
+    fn design_file(&self, name: &str) -> Result<PathBuf, Error> {
+        if name.contains(':') {
+            return Err(Error::Invalid(format!("bad design name {name:?}: use 1-64 of a-z, 0-9, - and _")));
+        }
+        valid_name(name)?;
+        Ok(self.dir.join("designs").join(format!("{name}.md")))
+    }
+
+    /// A named design's DESIGN.md text.
+    pub fn design(&self, name: &str) -> Result<String, Error> {
+        fs::read_to_string(self.design_file(name)?).map_err(|_| Error::NotFound(format!("design {name}; `jelly design --list` lists them")))
+    }
+
+    /// Saves a named design. Every project that uses it has the new text at once.
+    pub fn save_design(&self, name: &str, text: &str) -> Result<(), Error> {
+        let file = self.design_file(name)?;
+        fs::create_dir_all(self.dir.join("designs")).and_then(|()| write_atomic(&file, text.as_bytes()))
+            .map_err(|e| Error::Invalid(format!("could not save design {name}: {e}")))
+    }
+
+    /// Removes a named design, refused while a project uses it.
+    pub fn remove_design(&self, name: &str) -> Result<(), Error> {
+        let file = self.design_file(name)?;
+        self.design(name)?;
+        let users = self.design_users(name);
+        if !users.is_empty() {
+            return Err(Error::Invalid(format!("design {name} is used by {}; `jelly --project P design --use \"\"` stops one using it", users.join(", "))));
+        }
+        fs::remove_file(file).map_err(|e| Error::Invalid(format!("could not remove design {name}: {e}")))
+    }
+
+    /// Every named design, sorted, with the projects that use it.
+    pub fn designs(&self) -> Vec<(String, Vec<String>)> {
+        let mut names: Vec<String> = fs::read_dir(self.dir.join("designs")).into_iter().flatten().flatten()
+            .filter_map(|f| f.file_name().to_str()?.strip_suffix(".md").map(String::from))
+            .filter(|n| self.design_file(n).is_ok())
+            .collect();
+        names.sort();
+        names.into_iter().map(|n| { let users = self.design_users(&n); (n, users) }).collect()
+    }
+
+    fn design_users(&self, name: &str) -> Vec<String> {
+        self.projects().into_keys().filter(|p| self.uses_design(p).as_deref() == Some(name)).collect()
+    }
+
+    /// The named design a project uses, from `projects/<p>/design.json`.
+    pub fn uses_design(&self, project: &str) -> Option<String> {
+        let text = fs::read_to_string(self.project_dir(project).ok()?.join("design.json")).ok()?;
+        serde_json::from_str::<Value>(&text).ok()?["uses"].as_str().map(String::from)
+    }
+
+    /// Makes a project use a named design, which then applies instead of its
+    /// own DESIGN.md (kept, and back with `None`).
+    pub fn use_design(&self, project: &str, name: Option<&str>) -> Result<(), Error> {
+        let file = self.project_dir(project)?.join("design.json");
+        match name {
+            None => match fs::remove_file(&file) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(Error::Invalid(format!("could not stop {project} using its design: {e}"))),
+                _ => Ok(()),
+            },
+            Some(name) => {
+                self.design(name)?;
+                let text = serde_json::json!({"uses": name}).to_string();
+                fs::create_dir_all(self.project_dir(project)?).and_then(|()| write_atomic(&file, text.as_bytes()))
+                    .map_err(|e| Error::Invalid(format!("could not make {project} use design {name}: {e}")))
+            }
+        }
     }
 
     /// What a jelly serves as `assets/design.css` when it has no file of its
@@ -1295,6 +1405,15 @@ impl Store {
         let previous_entry = self.jellies.get(name).cloned();
         self.entry(name)?.jelly.working = what.map(|w| serde_json::json!({"what": w, "by": by, "at_ms": now_ms()}));
         self.commit(name, EventKind::Working, by, None, what.map(|w| Value::String(w.into())), Vec::new(), previous_entry)
+    }
+
+    /// Links the jelly to a template version, or unlinks it with `None`. Like
+    /// `keep`, it is about the jelly, not part of it: no version, no undo step.
+    pub fn set_template(&mut self, name: &str, template: Option<TemplateRef>, by: &str) -> Result<Event, Error> {
+        let previous_entry = self.jellies.get(name).cloned();
+        let args = serde_json::to_value(&template).unwrap_or_default();
+        self.entry(name)?.jelly.template = template;
+        self.commit(name, EventKind::Template, by, None, Some(args), Vec::new(), previous_entry)
     }
 
     pub fn keep(&mut self, name: &str, kept: bool, by: &str) -> Result<Event, Error> {
@@ -1999,6 +2118,68 @@ fn now_ms() -> u64 {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_named_design_reaches_every_project_that_uses_it() {
+        let d = tempfile::tempdir().unwrap();
+        let s = Store::open(d.path()).unwrap();
+        s.save_design("firstspirit", "fs v1").unwrap();
+        s.set_design("shop", "shop's own").unwrap();
+        for p in ["shop", "portal"] {
+            s.use_design(p, Some("firstspirit")).unwrap();
+        }
+        assert_eq!((s.design_of("shop").unwrap(), s.design_of("portal").unwrap()), ("fs v1".into(), "fs v1".into()));
+        s.save_design("firstspirit", "fs v2").unwrap();
+        assert_eq!((s.design_of("shop").unwrap(), s.design_of("portal").unwrap()), ("fs v2".into(), "fs v2".into()), "replacing it changes both");
+        assert_eq!(s.designs(), [("firstspirit".to_string(), vec!["portal".to_string(), "shop".to_string()])]);
+        assert!(s.remove_design("firstspirit").unwrap_err().to_string().contains("portal, shop"), "refused while used");
+
+        // Its own design again: setting one detaches, and so does `use_design(None)`.
+        s.set_design("portal", "portal's own").unwrap();
+        assert_eq!((s.uses_design("portal"), s.design_of("portal").unwrap()), (None, "portal's own".into()));
+        s.use_design("shop", None).unwrap();
+        assert_eq!(s.design_of("shop").unwrap(), "shop's own", "its own DESIGN.md was kept");
+        s.remove_design("firstspirit").unwrap();
+        assert!(s.designs().is_empty());
+        assert!(s.use_design("shop", Some("firstspirit")).is_err(), "a design that is not there");
+        assert!(s.save_design("../x", "x").is_err() && s.save_design("a:b", "x").is_err());
+    }
+
+    #[test]
+    fn a_project_moved_into_one_without_a_design_brings_its_named_design() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = Store::open(d.path()).unwrap();
+        s.save_design("brand", "brand").unwrap();
+        s.make("a", "".into(), "const verbs = {};".into(), json!({}), "agent", false, "", "old").unwrap();
+        s.use_design("old", Some("brand")).unwrap();
+        s.make_project("new").unwrap();
+        s.move_project("old", "new", "agent").unwrap();
+        assert_eq!(s.uses_design("new").as_deref(), Some("brand"));
+    }
+
+    #[test]
+    fn a_template_link_is_kept_beside_the_jelly_and_older_files_load_without_one() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = Store::open(d.path()).unwrap();
+        s.make("c", "<p>1</p>".into(), "const verbs = {};".into(), json!({"n": 1}), "agent", false, "", "p").unwrap();
+        let link = TemplateRef { name: "factory-run".into(), version: 2 };
+        let ev = s.set_template("p:c", Some(link.clone()), "agent").unwrap();
+        assert_eq!((ev.kind, ev.version), (EventKind::Template, 1), "linking bumps no version");
+        assert_eq!(ev.describe(), "linked it to template factory-run v2");
+        assert_eq!(s.get("p:c").unwrap().template, Some(link));
+        let ev = s.set_template("p:c", None, "agent").unwrap();
+        assert_eq!(ev.describe(), "unlinked it from its template");
+        assert!(s.undo("p:c", "agent").is_err(), "nothing to undo: a link is no undo step");
+
+        // A jelly saved before templates existed has no `template` field.
+        let path = s.path("p:c");
+        let mut file: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(file.get("template").is_none(), "an unlinked jelly does not write the field");
+        file.as_object_mut().unwrap().insert("extra".into(), json!(true));
+        fs::write(&path, file.to_string()).unwrap();
+        drop(s);
+        assert_eq!(Store::open(d.path()).unwrap().get("p:c").unwrap().template, None);
+    }
 
     const VERBS: &str = "const verbs = { label(s, { id, value }) { s.labels[id] = value; } };";
 
