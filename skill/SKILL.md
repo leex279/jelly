@@ -5,359 +5,385 @@ description: Show things to the person instead of writing walls of text. Use jel
 
 # jelly
 
-jelly is how you show the person things. A jelly is a small live page you write in
-minutes: a clickable prototype, an animated explainer, a 3D scene, a dashboard, a
-plan, options side by side. The person sees it on the jelly page
-(http://127.0.0.1:7878), uses it, answers your questions and comments on any part
-of it. You hear all of it.
+A jelly is a small live web page you make in minutes and the person uses while it
+runs: a clickable prototype, a 3D scene, a dashboard fed by a script, a plan, a
+diff, options side by side. Every jelly appears on the person's jelly page at
+http://127.0.0.1:7878. They click it, answer your questions and comment on any
+part of it, and you hear all of it.
 
-**Show, then let them react.** Never hand the person an empty question. Do the
-thinking: lay out the options, what each gains and costs, what each looks like,
-and which you recommend. Their job is to react, not to write your spec.
+**A prototype looks like their product, not like jelly.** When you show a
+feature, a screen or a flow for the person's project, build it from that
+project's own stylesheets, tokens, components and markup. Read its DESIGN.md or
+component code first. jelly has no component library on purpose; what it gives
+you is frames, such as the `compare` recipe, that hold your screens and make
+them easy to walk through and act on.
 
-Use jelly directly: the first client command starts the default daemon in the
-background and waits for it, printing one startup line on stderr. `jelly ls`
-lists this project's jellies (`--all` for every project).
+**What is jelly's looks like jelly.** jelly has one stylesheet for its own
+parts: the Comment and Send buttons, the pins, the stack of questions, the jelly
+page, and the frames and tools in the recipes. Raspberry and the blob are
+jelly's, so a person can tell jelly's part from the jellyware at a glance. Use
+it only for what is jelly's:
 
-Startup uses the same home as `jelly serve`: `$JELLY_HOME` or `~/.jelly`, at
-http://127.0.0.1:7878 (also localhost:7878 and equivalent spellings). Other
-`--url` / `JELLY_URL` targets must already be running.
-If startup fails, run `jelly serve` in the foreground to see the cause.
-`jelly inbox --hook` starts silently, suppresses startup errors, and prints only
-new inbox items. Outside a project it attempts startup and exits successfully
-without inbox output.
+- A tool you make that is not the person's product (a plan, a review, a board):
+  write `<html class="jy">` and use the tokens, `var(--jy-page)`,
+  `var(--jy-card)`, `var(--jy-ink)`, `var(--jy-muted)`, `var(--jy-line)`,
+  `var(--jy-brand-text)`, `var(--jy-good)`, `var(--jy-warn)`, `var(--jy-bad)`.
+  They follow light and dark by themselves.
+- A frame around the person's product: put it in a shadow root with
+  `<style>${jelly.css}</style>` and build it from `jy-bar`, `jy-chip`,
+  `jy-btn`, `jy-action` (the one thing to press), `jy-tag`, `jy-dot` and
+  `jy-mark` (the blob). The product's screens get none of it.
+- Never use raspberry or the blob inside the person's product.
+
+**Show, then let them react.** Do the thinking first: lay out the options, what
+each gains and costs, what each looks like, and which you recommend and why.
+Give at least two options, three or more when you can; a recommendation without
+alternatives or a reason is refused. Never hand the person an empty question.
+
+The first `jelly` command starts the daemon if it is not running. `jelly use
+ADDRESS` saves another machine's daemon for every command on this one; `--url`
+and `JELLY_URL` override it per command or shell. The jelly page is then at that
+address. A daemon on another machine answers only at the address its person
+gave it with `jelly trust`. While another daemon is in use, jelly never starts
+one here: if it does not answer, say so; do not start one yourself. `jelly use`
+prints the daemon in use and where it came from.
+The png paths `look` and `try` print are on this machine either way.
+
+When something about jelly does not work, run `jelly doctor`: one line per
+check, each failing line with the command that fixes it. `jelly update` installs
+the latest release and writes this skill again. Read it again afterwards, and
+whenever `jelly hear` says your skill is behind: commands and `window.jelly`
+may have changed.
 
 ## Make a jelly
 
-Write three files in a scratch folder, never in the person's repo:
+Write three files in a scratch folder, never in the person's repo. Run `jelly`
+from the repo all the same: a jelly belongs to the project you make it in, and
+`jelly hear` shows the project you run it from.
 
-- `view.html`: any page. `window.jelly` exists before your scripts run.
-- `verbs.js`: `const verbs = { name(state, args, { by, at_ms }) { … } }`. Verbs are
-  the only way state changes; a button and you call the same verb. Change `state`
-  in place or return a new one; throw to refuse. `const verbs = {};` for a page
-  that only shows.
+- `view.html`: any page. `window.jelly` exists before your scripts run. CDN
+  imports, canvas, WebGL and fetches to public APIs all work. A view runs on the
+  daemon's own origin, so it and every script it loads can read and change every
+  jelly in every project, as the person or as you: load only scripts you trust
+  with that.
+- `verbs.js`: `const verbs = { add(state, args, { by, at_ms }) { … } };`. Verbs
+  are how the view and the person change state; a button in the view and you
+  call the same verb. Change `state` in place or return a new one; throw to refuse. A verb runs
+  at most 1 second, with no network, files or processes. Use `const verbs = {};`
+  for a page that only shows.
 - `state.json`: the starting state.
 
 ```bash
-jelly new plan --view view.html --verbs verbs.js --state state.json --about "One line: why this exists"
-jelly new plan --from ./plan         # the same from a folder: a recipe, or what `jelly pull` wrote
-jelly reshape plan --view v2.html    # new view or verbs, same state; open pages reload
-jelly call plan add '{"title":"…"}'  # run a verb yourself; '@args.json' or - for big args
-jelly set plan --at /title '"Better title"'   # write state yourself, no verb needed
-jelly set plan --at /draft --rm      # remove a key; `jelly set plan @state.json` replaces it all
-jelly undo plan                      # undo the last change to view, verbs or state
-jelly pin plan                       # keep it; unpinned jellies archive after a quiet week
-jelly rm plan
+jelly make plan --view view.html --verbs verbs.js --state state.json --about "One line: why this exists"
+jelly make plan --from ./folder        # the same three files (and assets/) from a folder
+jelly do plan add '{"title":"…"}'   # run a verb; '@args.json' or - for big args
+jelly set plan --at /title '"Fixed"'  # write state yourself; `jelly set plan @state.json` replaces it
+jelly shape plan --view v2.html     # new view or verbs, same state; open pages keep scroll and focus
+jelly undo plan                       # undo the last change to view, verbs or state
+jelly state plan /items               # read state, or the part at a JSON pointer
 ```
 
 In the view:
 
 ```js
+// this jelly
 jelly.onState((state, event) => render(state)); // now, and after every change by anyone
-jelly.call("add", { title });                   // runs a verb; rejects with its error
-jelly.read("other"); jelly.watch("other", fn);  // another jelly's state
-jelly.focus("other");                           // open another jelly
-jelly.asset("shot.png");                        // URL of a file added with jelly asset
-jelly.itemsAt("#thumbs")[0]?.answer?.option;    // what they picked in a question about #thumbs
-const stop = jelly.onAttend(item => {             // when the dock opens this question
-  if (item.anchor?.selector === "#details-title") {
-    document.querySelector("#details").hidden = false;
-  }
+jelly.do("add", { title });                   // runs a verb; rejects with its error
+jelly.do("pos", { x }, { quiet: true });        // the same, not counted on Send (timers, game loops)
+jelly.asset("shot.png");                        // URL of a file added with `jelly asset`
+// other jellies
+jelly.other("plan").onState((state) => …);      // its state, live; .state is a promise, .open() shows it
+// the person
+jelly.person.asks;                              // asks on this jelly; open ones have no .answer or .unasked
+jelly.person.onAsk(() => …);                    // now, and when asks or comments change
+jelly.who(vote.by);                             // "you", another person's name, or the agent's
+```
+
+People write as `person`, or `person:<name>` once they set a name, so several
+people on one jelly stay apart; in verbs, a person is
+`by === "person" || by.startsWith("person:")`.
+
+Keep in state what you and the person both need: what they decided and what you
+show them. You both see the same thing, and it outlives a reshape. Make a verb
+for a change you need to hear or they may want to undo. What only helps them
+look around (which tab is open, which row is unfolded, where a walkthrough
+stands) is not a decision: keep it in the page, or call its verb with
+`{ quiet: true }` when it should outlive a reshape. Give elements stable `id`s: questions and comments point at
+them, and `jelly shape` keeps the focused field and scrolled boxes by id. A
+standalone jelly has a Comment button 10px from the bottom right; if a fixed
+control sits there, move it with
+`:root { --jelly-comment-inset: auto 10px 78px auto; }` (CSS `inset` order; set
+it on `:root`, not on `body`).
+
+On the jelly page a jelly is open full size, and keys typed in it also drive
+the page: `n` (the next jelly that waits on the person), `c` and Esc. Keys typed into a field stay in the view,
+and so does Enter on a button or link. On a share link the person can act on,
+`c` toggles comment mode. A view that uses one of these keys itself keeps it by
+calling `preventDefault()` in its `keydown` listener, only when it used the key:
+an Esc that closed the view's own panel stays in the view, and the next Esc,
+with nothing left to close, closes the full view.
+
+## Look before you show
+
+```bash
+jelly look plan                     # desktop + phone, light + dark: outline, problems, one side-by-side png
+jelly try plan --click "#add" --type "#title=Tea" --press "#title=Enter"   # use it; nothing is saved
+jelly look plan --compare v12       # what your change did since v12; --save NAME keeps a version longer
+jelly look plan --text              # one width, no screenshot; --width 390 for one width with a png
+jelly look plan --poster            # save a screenshot as the jelly page's thumbnail
+jelly show plan                    # only when they ask to see it: opens it full size on every jelly page they have open
+jelly show sketch.html             # the same for one HTML file: a jelly named `sketch`, no verbs or state
+```
+
+**`jelly show` takes over their screen, so run it only when the person asks
+you to pull something up** ("show me", "open the plan"). It replaces whatever
+jelly they are reading, on every jelly page they have open. A jelly you make or
+change appears on their jelly page by itself, marked new, and an ask reaches
+them as a notification: say the jelly's name in your reply and let them open it.
+`jelly show` with no name closes the one that is open.
+
+Run `jelly look` before you focus a jelly or ask about it, read its png, and fix
+every `error` and `!` line. Problems come with a selector you can paste into
+`try` and `--at`. A `failed` line means that part of the page was not checked
+(the browser did not finish): look again, and report it if it keeps failing.
+With `--json`, every one of these lines is in `problems`, so an empty
+`problems` means the whole page was checked and nothing was found. A jelly with buttons or fields is not ready until `try` has
+used one and its verb shows under `calls`: `look` only loads the page, and a
+broken button looks fine until someone clicks it. Use `try`, not a browser
+driver: your clicks there are never recorded as the person. An `alert`, `confirm` or
+`prompt` the page opens prints as a `dialog` line; a confirm is answered OK and
+a prompt cancelled. After a change, `--compare`
+against the version you started from marks problems you made as `new:`.
+
+While you rebuild a jelly the person is looking at, say so: `jelly working plan
+"rebuilding the header"`, then `jelly working plan --done`.
+
+## Ask the person
+
+One question, pinned to the part of a jelly it is about:
+
+```bash
+jelly ask plan "Which hero?" --option bold="Bold gradient" --option quiet="Quiet white|Swaps to a plain hero" \
+  --recommend quiet --why "The button stands out more" --at "#hero" --wait --timeout 300
+# blocks; prints: a1 answered: quiet · "keep the button blue". Exit 2 on timeout.
+jelly ask plan "Check the footer links" --seen --at "#footer"   # they answer "seen" or a word
+jelly unask plan a1                                     # when it no longer applies
+```
+
+The question shows as a card in jelly's stack of questions, fixed over the
+bottom of the page, and `--at` puts a pin on that element. The stack is the
+plain default. When the question deserves better, draw it in the view: a
+slider, a swipe deck, two buttons on the thing itself. Put `data-ask="<id>"` on
+the element you draw it in and jelly leaves that ask to you:
+
+```js
+jelly.person.onAsk(() => {
+  for (const a of jelly.person.asks.filter((a) => !a.answer && !a.unasked)) draw(a); // <div data-ask="${a.id}">…
 });
-// stop() unsubscribes; registration does not call the handler.
+jelly.person.answer(a.id, { option: "quiet", text: "keep the button blue" });
 ```
 
-Keep data in state, not in page variables or localStorage, so you and the person
-see the same thing. Give elements stable `id`s: questions and comments point at them.
-
-### Place the Comment button
-
-A standalone jelly (`/j/<id>/`) has a Comment button 10px from the bottom-right
-corner. Reserve a clear spot for it when your view has fixed or sticky controls.
-Set `--jelly-comment-inset` on `:root` or `body`; the button inherits it. The value
-uses CSS `inset` order: top, right, bottom, left. Use all four values, with `auto`
-for the opposite edges, so the button keeps its natural size.
-
-```css
-/* Above a bottom control bar. */
-:root { --jelly-comment-inset: auto 10px 78px auto; }
-
-/* Top right. */
-:root { --jelly-comment-inset: 10px 10px auto auto; }
-
-/* A bottom bar whose height the view already measures. */
-:root { --jelly-comment-inset: auto 10px calc(var(--foot, 68px) + 10px) auto; }
-
-/* Move it only while a mobile tracing panel is open. */
-@media (max-width: 900px) {
-  body.tracing { --jelly-comment-inset: 10px 10px auto auto; }
-}
-```
-
-Media queries, class changes and updated CSS variables move the button immediately.
-Placement follows normal CSS rules; the runtime does not detect obstacles. Check
-that Comment and your controls remain visible and clickable at supported sizes
-and states, including the longer label while commenting.
-
-On the jelly page, the header supplies Comment and embedded jellies omit their
-local button. A view with its own comment control can still omit the standalone
-button with `<meta name="jelly-comment" content="off">`; Option-click remains
-available. That metadata does not set placement.
-
-## Recipes
-
-Optional starting points for jellies that are easy to get wrong the first time.
-A recipe is a folder next to this file with `view.html`, `verbs.js`, an example
-`state.json` and a `RECIPE.md`. Read its `RECIPE.md` only when you use it, copy
-the folder to a scratch place, write your own state, and change the view and
-verbs as the job needs: `jelly new review --from /tmp/review`.
-
-- `recipes/review`: you changed code and the person must judge it. A map of what
-  they asked for wired to the changes, before and after per change, approve or
-  push back, then go.
-- `recipes/plan`: work with more than three steps. A live track of steps the
-  person can reorder, veto or put a gate on; you start, show progress and finish.
-- `recipes/triage`: ten to a hundred items the person must agree on. You sort
-  them into lanes; they correct the ones you were unsure of.
-- `recipes/map`: how a system fits together. Layers, nodes and wires, traces that
-  play step by step, and the nodes a change will touch.
-- `recipes/scope`: a tradeoff between many parts. Items in or out, a few levers,
-  and a date and capacity bar that move as the person plays.
-- `recipes/timeline`: working out why something happened. Evidence on a time
-  axis, competing explanations, and the person says which they believe.
-- `recipes/monitor`: something that runs for minutes or hours. Live charts fed
-  by `jelly call`, and pause, stop and limits the person sets and your loop obeys.
-
-## Show it
+When the choice is easier to make by seeing each option, make an ask page: one
+or more questions, each with two to four options side by side and a live
+preview of each.
 
 ```bash
-jelly working plan "rebuilding the header"   # the person sees it and waits
-jelly done plan
-jelly see plan                 # check your work: the page as text, plus what waits on the person
-jelly see plan --width 390     # at phone width; add --png when layout matters
-jelly see plan --full          # screenshot the whole page, not just the first screen
-jelly focus plan               # open it full size on their screen
+jelly ask sharing --spec spec.json --json    # prints the round and a `since` token
+jelly hear --wait sharing --since seq:57 --json     # returns when they press Send; then `jelly hear` lists the answers
 ```
-
-Always look before you show: run `jelly see`, and fix what is off before you focus
-the jelly or ask about it. `see` lists the errors your page threw (`error` lines)
-and questions whose `--at` has invalid CSS selector syntax or matches nothing (`!`
-lines): fix them. `jelly ask` and
-`jelly look` say in their reply where the card landed: below the element, at the
-top because the selector is invalid, nothing matched or the element is in a fixed
-or sticky part, or below
-an element that is not on screen right now. If adjacent placement is unavailable,
-the card is shown at the top and the reply says so after the browser measures it.
-If row insertion is unsafe, the reply and `see` name the actual fallback destination.
-Without a measurement for that question, the reply says it was not checked. Pages
-that render their own inline attention retain invalid, missing, floating and hidden anchor
-diagnostics; the reply marks placement as not checked because the view places its
-own attention, as does `see` when reporting selector warnings. Clear your own test clicks with `jelly set` before the person uses the jelly. Add `assets/poster.png`, a frame that tells the story on
-its own, and the jelly page uses it as the thumbnail.
-
-## Ask the person: attention
-
-Attention is everything you need from the person. Each question shows as a card
-in the page itself, below the element `--at` points to (or at the top), and
-in their attention dock on the jelly page. They answer in place; an answered card
-shrinks to one line they can change. In a grid or wrapping flex group, the card
-spans the group's width after the item's row, before later rows. List items and
-table rows get a full-width question row too. An anchor inside an SVG puts the
-card below the whole drawing. Layouts that cannot take a question row keep their
-layout; the reply names the group the card follows, or says it went to the top.
-If its anchor or adjacent card is hidden or clipped, the same card appears at the top with a line naming the part it is about.
-It returns beside the anchor when that part appears, keeping the draft and focus.
-
-`jelly.onAttend(fn)` notifies the view synchronously with the attention item before
-placement and focus, so it can reveal the part identified by `item.anchor.selector`.
-It returns an unsubscribe function. The runtime shows a fallback immediately;
-asynchronous reveals never delay it, and later DOM changes relocate the card.
-A presentation-only reveal can change the DOM as above; persistent selection
-changes still go through a verb with `jelly.call`.
-
-One question on an existing jelly, about one part of it:
-
-```bash
-jelly ask plan "Which hero direction?" --option bold="Bold gradient" \
-  --option quiet="Quiet white|Swaps to a plain hero" --recommend quiet \
-  --why "Calmer, and the button stands out more" --at "#hero" --wait
-# blocks; prints: a1 answered: quiet · "keep the button blue"
-jelly ask plan "Anything missing before I ship?"     # answered in words
-jelly look plan "Check the footer links" --at "#footer"   # they answer "seen" or with a word
-```
-
-`--wait` is the recommended way to ask one question: it blocks until the person answers
-(or the ask is withdrawn) and prints only that, with `--json` for the whole item.
-`--timeout SECONDS` gives up with exit code 2. Without `--wait`, the answer arrives in
-`jelly inbox` or `jelly wait`. To work between asking and waiting, keep the ask's token:
-
-```bash
-jelly ask plan "Anything missing before I ship?"
-# If that ask printed "since seq:42", copy its token into wait:
-jelly wait plan --since seq:42 --timeout 60 --json
-# Inspect kind and args.id; if this is not the answer, continue from its seq.
-```
-
-Several related questions, with options laid out side by side, make an ask page:
-
-```bash
-jelly ask sharing --spec spec.json --json   # asking again starts a new round; open questions are withdrawn
-```
-
-Its JSON reply includes `jelly`, `round`, `since` (for example, `"seq:57"`) and
-`next`, with a concrete `jelly wait sharing --since seq:57 --json` command. Use the
-actual jelly name and token from that reply.
 
 ```json
-{
-  "title": "Sharing a jelly with a colleague",
-  "context": "Why these matter, in a short paragraph.",
-  "questions": [
-    { "id": "host", "question": "Where should shared jellies live?", "context": "…",
-      "recommend": "relay", "why": "One sentence on why",
-      "options": [
-        { "id": "relay", "label": "A small hosted relay", "does": "One or two sentences.",
-          "gains": ["…"], "costs": ["…"], "effort": "M · two days",
-          "preview": "<!doctype html>… any HTML: a mockup, an animation, a chart, a 3D scene …" }
-      ] }
-  ]
-}
+{ "title": "Sharing a jelly", "context": "Why this matters, in a short paragraph.",
+  "questions": [{ "id": "host", "question": "Where should shared jellies live?",
+    "recommend": "relay", "why": "One sentence on why",
+    "options": [{ "id": "relay", "label": "A small hosted relay", "does": "One or two sentences.",
+      "gains": ["…"], "costs": ["…"], "effort": "M · two days",
+      "preview": "<!doctype html>… any HTML: a mockup, an animation, a chart …" }] }] }
 ```
 
-- Every question is an attention item, answered with an option, words, or both.
-  "None of these" is an answer in words: read it, and ask a better round.
-- Make every preview real and different. It runs live in a sandbox: scripts, CSS
-  animation, canvas, WebGL and CDN imports all work. Two to four options.
-- Recommend one, and say why. If you could have decided yourself, do not ask.
-- `jelly withdraw plan a2` when a question no longer applies.
-- `jelly call sharing applied '{"note":"Built in 3f2a1c"}'` when you acted on the answers.
+Make every preview real and different; each runs live in a sandbox. Each answer
+event names its question (`args.title`), round (`args.group`, e.g. `round-1`),
+`args.option` and `args.text`. An answer in words such as "none of these" means
+ask a better round. Asking the same name again starts a new round and withdraws
+open questions. When you acted on the answers: `jelly do sharing applied
+'{"note":"Built in 3f2a1c"}'`.
 
 ## Hear the person
 
-If the person has the inbox hook, what they did since your last turn arrives at
-the start of your turn ("The person acted on your jellies…"). Act on it. Otherwise:
-
 ```bash
-jelly inbox                  # what they did in this project since you last asked
-jelly attention              # what still waits on them
-jelly see plan               # includes their answers and recent actions
-jelly wait plan --since seq:42 --timeout 60 --json  # use the token from your ask
-jelly wait [plan]            # future events only; --json includes live state
-jelly events [plan]          # stream every event as JSON lines
+jelly hear                  # what they did in this project since you last asked
+jelly waiting               # asks that wait on them, and their comments, which wait on you
+jelly reply plan c3 "Split it into two steps." --resolve   # done; without --resolve the thread stays open
+jelly reply plan c3 "Split it into three steps." --edit    # your last reply on c3 was wrong: they see this text instead, marked edited
+jelly unreply plan c3                                      # take your last reply on c3 back
+jelly hear --wait plan              # returns when they press Send in plan: they are done for now
+jelly hear --wait plan --every --since seq:42 --timeout 60 --json   # returns on the first change by anyone but you
+jelly hear --wake plan              # Codex: returns at once; their Send starts your next turn
 ```
 
-`attention`, `comments` and `wait` print one line per item; add `--json` for the full data.
+Correct a wrong reply with `--edit` rather than a second reply, so the person
+reads one answer. `--edit` and `unreply` reach the last reply on that thread
+written under your name (`JELLY_AS` or `--as`), and are refused when there is none.
 
-`ask`, `look`, `call` and `reshape` print `since seq:N` from their own change.
-Copy that token when you wait. `--since` returns the earliest recorded event
-strictly after N, by someone other than your `--as` / `JELLY_AS` identity. Leave NAME out to read across
-jellies, excluding the jelly page's own changes. Explicitly naming `surface`
-includes those changes.
+`jelly hear` prints one line per thing the person did, except that many calls
+of one verb by one person on one jelly show as one line, where the last call
+falls: `ana pos ×212, last {"progress":0.84}`. A game or a slider can call a
+verb several times a second. To follow each call as it happens, stream
+`jelly events NAME`.
 
-With `--json`, this mode prints one recorded event, without `state`. Other changes can arrive
-before the answer. Check for `kind: "answer"` and the attention item's `args.id`;
-read its `args.option` and `args.text`. For a spec round, also match `args.group`
-to `round-N` using the `round` returned by `ask --spec`.
+**Let them hand the turn back.** Once the person has done anything in a jelly,
+it shows a Send button with a count ("3 changes · Send"). They work through the
+jelly, press it once, and a waiting `jelly hear --wait` returns. Start that wait
+in the background before you end your turn and it wakes you; then run `jelly
+hear` for what they did. In Codex nothing keeps running after your turn, so
+run `jelly hear --wake plan` and end your turn: the daemon queues a message to
+your session when they press Send. Do not wake on every click: use `--every` only for a
+jelly where each change matters at once. A view can draw its own button: mark it
+`data-send`, call `jelly.person.send()`, and read `jelly.person.unsent` (or
+`jelly.person.onUnsent(fn)`). A view sends by itself when an action is the
+decision, as the compare recipe does on a pick. Every verb call a person's page
+makes counts toward Send, and the count should read as what they decided. A call
+that is not a decision (looking around, a timer, a game reporting positions)
+passes `{ quiet: true }` as the third argument of `jelly.do`; it still changes
+state and reaches `jelly hear`. jelly's button sits bottom left
+and moves up when it would lie on one of the view's buttons, links or fields.
+Place it yourself with `:root { --jelly-send-inset: auto auto 78px 10px; }`.
 
-The spec question ID is an anchor, not the answer ID: `host` becomes `#q-host`.
-Run `jelly show sharing` and find the entry in `attention` whose
-`anchor.selector` is `#q-host` and whose `group` is the returned round, such as
-`round-1`. Copy that entry's `id`, such as `a1`, to match the answer's `args.id`.
-`jelly see sharing` also shows IDs and anchors for questions still waiting;
-`show` includes already answered items too. IDs advance across rounds, so obtain
-this mapping for each new round.
+**Know if anyone is looking.** `jelly look` has a `screen` line, and `ask` and
+`show` say when nobody has the jelly open. Then `jelly open plan` opens it in
+their browser and prints the address: say so in the terminal instead of waiting
+on a page nobody sees. If `ask` says their
+browser showed a notification, the person has been told: wait for the answer.
 
-An empty look answer means "seen". If an event is not the answer you need, handle it and
-wait again using its `seq`: after `"seq": 58`, use `--since seq:58 --json`. Continue
-until the relevant answer arrives (all required answers for a spec round) or your
-time budget expires. Each invocation's `--timeout` starts a new timeout, so use
-the remaining budget when continuing. An answer completed before connection is
-retained and reached this way even when other events precede it.
+A question the person asks about a whole jelly arrives like a comment, marked
+"on the whole jelly"; answer it with `jelly reply`, and they read it in that jelly's header.
 
-For current state, run `jelly state NAME` separately. Tokens use this daemon's
-retained history, survive restarts and jelly replacement, and do not belong to another home.
-`seq:0` reads from the beginning; a token beyond the current sequence waits for
-a later event. Without `--since`, wait only hears future live events. A timeout
-exits 2 with no event on stdout; no timeout means wait indefinitely.
+`ask`, `do` and `shape` print `since seq:N`; pass it to `hear --wait
+--since` to catch anything after your change. `hear --wait` exits 2 on timeout,
+with nothing on stdout. With `--json` it prints the one event that ended the
+wait: `jelly`, `kind`, `by`, and `seq` (wait again from there with `--since
+seq:N`). A Send has `kind` `send` and the number of changes it hands back in
+`args`. With `--every` it is the first change: a `do` with `verb` and `args`,
+an `answer` with `args.id`, `args.option` and `args.text`. It holds no state;
+read that with `jelly state NAME`. In a
+script, add `--json` instead of parsing text. `hear` takes it only with
+`--wait`; `feed` takes it and prints text; `share`, `unshare`, `pr`, `asset`, `pull`, `dev`, `design`,
+`recipes`, `open`, `relay`, `takedown`, `trust`, `serve`, `setup` and `update` refuse it.
 
-Comments: the person can Option-click any element of any jelly and say what should
-change. Answer on the same thread, and change the jelly if they asked for it:
-
-```bash
-jelly comments
-jelly reply plan c3 "Split it into two steps." --resolve   # done: closes the thread
-jelly reply plan c3 "Which date, the 12th or the 19th?"    # asking back: stays open
-```
-
-Set `JELLY_AS=<your name>` when several agents share one jelly page. Each distinct
-name reads independently; reusing a name shares progress. Without an explicit
-`--as` / `JELLY_AS`, inbox uses `--session-id` / `JELLY_SESSION_ID`, then
-`CLAUDE_CODE_SESSION_ID`, then JSON `session_id` from `--hook` stdin. Use a stable,
-distinct `JELLY_SESSION_ID` for other agents' conversations and reuse it on resume.
-Without a supplied session ID, the invoking parent's PID and start time identify
-the reader until that process exits; a new parent starts a new reader.
-
-Cursors live in the daemon's home, per reader and project, and survive restarts.
-New readers see the last hour, then receive events since their own last read by
-event position. Old client timestamp cursors are unused after upgrading, so the
-recent hour may replay once for each new reader. Event attribution still defaults
-to `agent`. Use matching CLI and daemon versions. Inbox progress advances only
-after decoded events are successfully written and flushed to output. Lost or
-undecodable read responses leave events available for retry; ambiguous output,
-failed progress commits or client crashes may replay events. Hook diagnostics
-report a daemon that does not answer, reader identification, decoding and daemon
-read or commit failures; an empty inbox or no running daemon stays quiet.
-
-## Projects and names
-
-A jelly is named `project:name`. The project is the git repo you run `jelly` in
-(or `--project`, `JELLY_PROJECT`). Use short names: `jelly new plan` in the archon
-repo makes `archon:plan`, and `jelly call plan …` there finds it. Elsewhere use the
-full name. Inside a view, `jelly.read("plan")` means this project's plan. The
-person sees each project on its own page, `/p/<project>`. `jelly move NAME OTHER`
-moves a jelly; `jelly restore NAME` brings back an archived one.
-
-## Files, assets, design, sharing
+**Put the decision where the code is.** When the jelly settled something about
+a pull request, post it there:
 
 ```bash
-jelly note plan "Cards move next→doing→done; the person decides what moves to doing."  # for the next agent
-jelly pull plan ./plan           # view.html, verbs.js, state.json, assets/
-jelly dev plan ./plan            # changes the jelly on every save
-jelly asset plan shot.png demo.mp4 model.glb   # beside the jelly; use as assets/shot.png
-jelly design                     # the project's DESIGN.md, if the repo has one
-jelly share plan                 # one read-only HTML file, state and assets baked in
+jelly pr plan --dry-run     # prints the comment and where it would go; posts nothing
+jelly pr plan               # posts it on the current branch's pull request
+jelly pr plan 42            # or on that one: a number, a URL or a branch
 ```
 
-Shared files include every uploaded asset, including names read from state or
-resolved with `jelly.asset(file)`. They open offline from `file://` and keep state
-values unchanged. `items`, `attention`, `itemsAt(selector)` and `onAttention(fn)`
-read the attention captured when shared; `onAttention` runs once immediately.
-Answers and other mutations refuse changes and show the read-only note.
-For dynamic `<object>` resources, assign `object.data = jelly.asset(file)` (also
-when the filename comes from state). Shared files do not automatically rewrite
-object data assigned by scripts or inserted markup. Static `<object data="assets/file">`
-tags in the view HTML, including declarative shadow roots, are embedded during
-export when they resolve to the uploaded asset independently of the output file's
-location. External or location-dependent object URLs stay unchanged. Inert template
-content stays unchanged. Images named in state continue to resolve automatically.
-External dependencies and other jellies are not bundled.
+The comment lists each answered ask with the option picked, who picked it and
+their words, the asks still open, the comments with your replies, the view-only
+link if you shared one with `jelly share plan --link`, and the page as text.
+Read the dry run first: everyone with access to the pull request reads it.
+Running it again replaces your earlier comment. It goes through `gh` as the
+person, and has no screenshot.
 
-A repo's DESIGN.md (github.com/google-labs-code/design.md) becomes CSS variables at
-`/p/<project>/design.css` (`--color-primary`, `--rounded-md`, …). Use it when it
-helps the jelly feel like the product. Do not inline big files as base64; add them
-as assets.
+If several agents share the jelly page, set `JELLY_AS=<your name>` so each has
+its own inbox and its changes are attributed. `--mine` on `hear` or `waiting`
+shows only your jellies; plain `jelly hear` is where you hear the person act on
+a jelly another agent made.
 
-## Live data
+## Recipes
 
-Verbs have no network. To keep a dashboard live, push data in from outside, from
-your own turn, a script or a cron job: `jelly call dash add '{"t":…,"v":…}'`. The
-view can also fetch public APIs itself in the browser.
+Starting points for jellies that are easy to get wrong, built into `jelly`: a
+view, verbs, an example state and a guide. Read the guide, make the jelly with
+your own state, and change the view and verbs as the job needs.
 
-## Limits
+```bash
+jelly recipes                                  # each recipe and when to use it
+jelly recipes plan                             # its guide: the state it expects, its verbs
+jelly make plan --recipe plan --state my.json --about "Plan: …"
+jelly recipes plan --out /tmp/plan             # its files, to edit; then jelly make plan --from /tmp/plan
+```
 
-A verb runs at most 1 second and has no file, network or process access. The view
-has the full browser. The daemon listens on 127.0.0.1 only and has no login.
+- `review`: you changed code and the person must judge it. What they
+  asked for, wired to the changes, before and after, approve or push back.
+- `plan`: work with more than three steps. A live track they can
+  reorder, veto or gate while you work.
+- `triage`: ten to a hundred items to agree on. You sort them into
+  lanes; they correct the ones you were unsure of.
+- `map`: how a system fits together. Layers, nodes, wires and traces
+  that play step by step.
+- `scope`: a tradeoff between many parts. Items in or out, levers, and a
+  date and capacity bar that move as they play.
+- `timeline`: why something happened. Evidence on a time axis,
+  competing explanations, and they say which they believe.
+- `monitor`: something that runs for minutes or hours. Live charts fed by
+  `jelly do`, with pause, stop and limits your loop obeys.
+- `compare`: a prototype, a spike or a few takes on one feature. A frame
+  to switch version, walk each flow step by step, comment and pick one. The
+  screens use the project's own stylesheets and markup, never a jelly look.
+- `quiz`: several people answer in rounds against a clock while you run it.
+  Join by name, vote, reveal, scores; you write later rounds from the answers.
 
-If deleting a saved jelly file fails during `jelly rm` or `jelly move`, the old
-jelly can reappear after a daemon restart. Saved files and recorded history
-can then disagree about which jelly identities exist.
+## More
+
+```bash
+jelly ls                         # this project's jellies; --all for every project
+jelly move plan launch           # the jelly is launch:plan now; "" for no project
+jelly project                    # every project and how many jellies it holds
+jelly project launch             # an empty project, to move jellies into
+jelly project demo --move launch # rename it, or merge it into launch: every jelly in it is launch:name now
+jelly project launch --rm        # remove it; it must hold no jelly
+jelly find three issues          # the person named a jelly loosely: which one, and its state
+jelly serve --temp               # a throwaway daemon (free port, fresh home); use its URL as JELLY_URL
+jelly trust https://mini.example.ts.net   # on the daemon's machine: it also answers requests that come by that address, behind the person's proxy; "" trusts none
+jelly use https://mini.example.ts.net     # on the other machines: every jelly command there uses that daemon; "" goes back to this machine's
+jelly pull plan ./plan           # the full jelly into a folder: view.html, verbs.js, state.json, assets/
+jelly dev plan ./plan            # shape the jelly on every save in that folder
+jelly asset plan shot.png demo.mp4   # files beside the jelly; the view uses assets/shot.png
+jelly asset plan --rm shot.png       # remove one
+jelly note plan "Cards move next→doing→done; the person decides."   # for the next agent
+jelly feed prs refresh --every 120 -- gh pr list --json number,title   # the daemon runs it on a timer and passes the JSON to the verb
+jelly feed prs --rm              # `jelly feed` lists feeds; `jelly look prs` says how the last run went
+jelly share plan                 # one read-only HTML file, state and assets baked in; prints where
+jelly share plan --to ana@example.com   # a live link for Ana: she uses it from her phone, you hear person:ana@example.com
+jelly share plan --link          # a live view-only link: anyone watches, nobody acts
+jelly share quiz --pin           # a room on a call: a 6-digit PIN and a join page; people type it with their email
+jelly share race --pin           # while that PIN works: race joins the same room, no new PIN; people in it open race with one tap
+jelly share plan --to ana@example.com --days 7   # links work for a day unless you say more; sharing again makes it last longer
+jelly unshare quiz --pin         # ends the PIN for its whole room; people already in stay; the next --pin makes a new one
+jelly unshare plan --to ana@example.com # only Ana's links stop (PIN joiners too); `jelly unshare plan` stops them all
+jelly takedown <link>            # a reported share on your relay, by its link or share id: deleted there, every link stops
+jelly design                     # the repo's DESIGN.md; views can link /p/<project>/design.css
+jelly keep plan                  # keep it; jellies nobody keeps are archived after a quiet week and removed 30 days later
+jelly unkeep plan                # stop keeping it
+jelly rm plan
+```
+
+Through a link, one change (a verb call with its args, an answer, a comment)
+holds at most 64 KB, and a comment, reply or answer 10,000 characters; more is
+refused with a message for the person. Keep what a shared view sends small:
+an id and a few fields, not a drawing or a file.
+
+A jelly's full name is `project:name`; the project is the git repo you run in
+(or `--project`). The person can move a jelly to another project on the jelly
+page, which changes its name: when a name you remember is gone, `jelly find`
+it. A short name means a jelly of the project you are in, in the CLI and in
+`jelly.other`; outside a project, the jelly with no project. For any other
+jelly, use the full name; a jelly with no project is reached from a repo with
+`--project ""`. A short name that only another project has is refused with the
+full name to use.
+
+A project is only a name. You are in the one named after your repo unless you
+say otherwise, and you can work in any other:
+
+```bash
+jelly --project hiring make plan --from ./scratch --about "…"   # hiring:plan, from any repo
+jelly do hiring:plan add '{"title":"…"}'    # a full name works from anywhere
+jelly --project hiring hear                   # what the person did in hiring
+```
+
+Plain `jelly hear` covers your repo's project only, so after you make a jelly in
+another project, hear it with `--project` or wait on it by its full name.
+
+Live data: verbs have no network, so push it in from your turn, a script or a
+loop with `jelly do`.

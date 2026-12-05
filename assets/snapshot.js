@@ -2,6 +2,12 @@
 // nothing can change it. Views render exactly as they did when it was shared.
 (() => {
   const boot = window.__JELLY__;
+  // jelly's own look (assets/jelly.css), put here by the daemon as in runtime.js:
+  // in the head before first paint, and for a view's shadow roots as `jelly.css`.
+  const JELLY_CSS = "__JELLY_CSS__";
+  const jellyStyle = document.createElement("style");
+  jellyStyle.textContent = JELLY_CSS;
+  document.head?.appendChild(jellyStyle);
   const assets = new Map(boot.assets);
   const stylesheets = new Map();
   const assetBase = new URL("assets/", document.baseURI);
@@ -283,25 +289,31 @@
   window.jelly = {
     name: boot.name,
     about: boot.about,
+    css: JELLY_CSS,
     get state() { return boot.state; },
-    asset: (file) => resource(`assets/${encodeURIComponent(file)}`),
-    get items() { return boot.attention; },
-    get attention() { return boot.attention.filter((a) => !a.answer && !a.withdrawn); },
-    itemsAt: (selector) => boot.attention.filter((a) => a.anchor?.selector === selector && !a.withdrawn).reverse(),
-    onAttention(fn) { fn(); },
-    comments: [],
-    feedback: [],
     onState(fn) { fn(boot.state, null); },
-    onAttend() { return () => {}; },
+    do: readOnly,
+    asset: (file) => resource(`assets/${encodeURIComponent(file)}`),
     events() { return () => {}; },
-    watch() { return () => {}; },
-    call: readOnly,
-    read: readOnly,
-    comment: readOnly,
-    reply: readOnly,
-    resolve: readOnly,
-    answer: readOnly,
-    focus() { note(); },
-    show() { note(); },
+    other: (name) => ({ name, get state() { return readOnly(); }, onState() { return () => {}; }, open() { note(); } }),
+    // A shared file reads as the unnamed person, as the live runtime does before naming.
+    person: {
+      name: "",
+      by: "person",
+      get asks() { return boot.asks; },
+      onAsk(fn) { fn(); },
+      onOpen() { return () => {}; },
+      comments: [],
+      answer: readOnly,
+      comment: readOnly,
+      reply: readOnly,
+      resolve: readOnly,
+      // Nobody waits on a file: nothing is ever unsent, and Send has no one to tell.
+      unsent: 0,
+      onUnsent(fn) { fn(0); },
+      send: () => Promise.resolve(),
+    },
+    who: (by) => (by === "person" ? "you" : String(by).startsWith("person:") ? by.slice(7) : by),
+    isPerson: (by) => by === "person" || String(by).startsWith("person:"),
   };
 })();

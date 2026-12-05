@@ -1,5 +1,7 @@
 #![cfg(unix)]
 
+mod common;
+
 #[path = "../src/startup.rs"]
 #[allow(dead_code)]
 mod startup;
@@ -63,12 +65,9 @@ impl Drop for Sandbox {
         }
     }
 }
+/// A port for a daemon that `ensure_running` starts on its own.
 fn port() -> u16 {
-    TcpListener::bind(("127.0.0.1", 0))
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    common::unassigned_port()
 }
 fn url(port: u16) -> String {
     format!("http://127.0.0.1:{port}")
@@ -136,7 +135,7 @@ fn driver() {
         &project,
     ]);
     if quiet {
-        cli.args(["inbox", "--hook"]);
+        cli.args(["hear", "--hook"]);
     } else {
         cli.args(["ls", "--json"]);
     }
@@ -206,8 +205,8 @@ fn racing_starts_initialize_only_one_home() {
         .map(|s| serde_json::from_str(s).unwrap())
         .collect();
     assert_eq!(events.len(), 2);
-    assert_eq!(events[0]["kind"], "new");
-    assert_eq!(events[1]["kind"], "pin");
+    assert_eq!(events[0]["kind"], "make");
+    assert_eq!(events[1]["kind"], "keep");
     assert!(ready(p));
 }
 
@@ -286,7 +285,7 @@ fn quiet_hooks_start_inside_and_outside_projects_and_keep_new_items() {
 #[test]
 fn manual_bind_failure_does_not_touch_home_and_custom_url_stays_selected() {
     let s = Sandbox::new();
-    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let listener = common::unassigned_listener();
     let p = listener.local_addr().unwrap().port();
     let home = s.0.path().join("rejected-home");
     let result = Command::new(env!("CARGO_BIN_EXE_jelly"))
@@ -332,7 +331,7 @@ fn manual_bind_failure_does_not_touch_home_and_custom_url_stays_selected() {
         assert!(server.try_wait().unwrap().is_none());
         std::thread::sleep(Duration::from_millis(20));
     }
-    assert!(home.join("jellies/surface.json").exists());
+    assert!(home.join("jellies/page.json").exists());
     let result = Command::new(env!("CARGO_BIN_EXE_jelly"))
         .args(["--url", &url(p), "ls", "--json"])
         .env("HOME", s.0.path())
@@ -349,7 +348,7 @@ fn manual_bind_failure_does_not_touch_home_and_custom_url_stays_selected() {
 #[test]
 fn startup_failures_and_readiness_are_bounded() {
     let missing = || Command::new("/no/such/jelly-executable");
-    let p = port();
+    let (_refused, p) = common::refused_port();
     let error = startup::ensure_running(&url(p), true, missing()).unwrap_err();
     assert!(error.contains("cannot start daemon") && error.contains("jelly serve"));
 
@@ -387,6 +386,14 @@ fn daemon_survives_hangup_of_originating_shell() {
         .args(base.get_args())
         .current_dir(s.0.path())
         .process_group(0);
+    // Under nohup (and some CI or agent shells) SIGHUP is ignored, and an ignored
+    // signal stays ignored in the shell, so the hangup below would not end it.
+    unsafe {
+        shell.pre_exec(|| {
+            libc::signal(libc::SIGHUP, libc::SIG_DFL);
+            Ok(())
+        });
+    }
     for (key, value) in base.get_envs() {
         if let Some(value) = value {
             shell.env(key, value);
@@ -449,7 +456,7 @@ fn waits_for_bound_server_and_leaves_timed_out_daemon_running() {
     server.join().unwrap();
 
     let s = Sandbox::new();
-    let p = port();
+    let (_refused, p) = common::refused_port();
     let pid_file = s.0.path().join("pid-0");
     let mut child = Command::new("/bin/sh");
     child
@@ -469,4 +476,79 @@ fn waits_for_bound_server_and_leaves_timed_out_daemon_running() {
         libc::waitpid(pid, std::ptr::null_mut(), 0);
     }
     std::fs::remove_file(pid_file).unwrap();
+}
+
+/// A port closed a moment ago can reset the first readiness probe instead of
+/// refusing it (#71). The starter must still start the daemon once a later
+/// probe is refused, not wait out its timeout on a port nobody will bind.
+#[test]
+fn first_probe_reset_still_starts_the_daemon() {
+    let s = Sandbox::new();
+    // A listener nobody accepts on: the first probe waits in its backlog and is
+    // reset when the listener closes. Every later probe is refused. Binding port
+    // 0 takes a port no parallel test can claim first.
+    let blip = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let p = blip.local_addr().unwrap().port();
+    let closer = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        drop(blip);
+    });
+    // The server driver records its pid, so the sandbox stops the daemon.
+    let mut serve = s.command(p, 0);
+    serve.env("STARTUP_TEST_MODE", "server");
+    let result = startup::ensure_with_timeout(&url(p), true, serve, Duration::from_secs(5));
+    closer.join().unwrap();
+    assert!(result.is_ok(), "{result:?}");
+    assert!(ready(p));
+}
+
+/// Two daemons on one home both write events and jelly files, and each loses
+/// the other's changes. The second refuses to start and names the first.
+#[test]
+fn a_second_daemon_on_the_same_home_refuses_to_start() {
+    let s = Sandbox::new();
+    let home = s.0.path().join("shared-home");
+    let serve = |port: u16| {
+        Command::new(env!("CARGO_BIN_EXE_jelly"))
+            .args(["serve", "--port", &port.to_string(), "--home"])
+            .arg(&home)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+    let first_port = port();
+    let mut first = serve(first_port);
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while !ready(first_port) {
+        assert!(std::time::Instant::now() < deadline, "first daemon did not start");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let mut second = serve(port());
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while second.try_wait().unwrap().is_none() {
+        if std::time::Instant::now() >= deadline {
+            second.kill().unwrap();
+            first.kill().unwrap();
+            panic!("a second daemon started on the same home");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let second = second.wait_with_output().unwrap();
+    let message = String::from_utf8_lossy(&second.stderr);
+    assert!(!second.status.success(), "{message}");
+    assert!(message.contains("another jelly daemon") && message.contains(&url(first_port)), "{message}");
+    assert!(ready(first_port), "the first daemon keeps serving");
+    first.kill().unwrap();
+    first.wait().unwrap();
+    // Once the first is gone, the home is free again.
+    let third_port = port();
+    let mut third = serve(third_port);
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while !ready(third_port) {
+        assert!(std::time::Instant::now() < deadline, "the home stayed locked after the first daemon stopped");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    third.kill().unwrap();
+    third.wait().unwrap();
 }

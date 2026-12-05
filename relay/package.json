@@ -1,0 +1,19 @@
+{
+  "name": "jelly-relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "check": "wrangler types && tsc --noEmit",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "wrangler": "4.165.0"
+  },
+  "dependencies": {
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+    "quickjs-emscripten-core": "0.32.0"
+  }
+}

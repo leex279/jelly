@@ -19,8 +19,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 /// Undo keeps the last `UNDO_DEPTH` changes, and drops the oldest sooner once
 /// new steps together hold more than twice the state plus `UNDO_SLACK`, so a
 /// few whole-state `set`s cannot grow a jelly's file to many copies of its
-/// state. Converted legacy steps are exempt from the byte budget until new
-/// history displaces them. The newest step always stays: the last change can
+/// state. The newest step always stays: the last change can
 /// always be undone.
 const UNDO_DEPTH: usize = 100;
 const UNDO_SLACK: usize = 64 * 1024;
@@ -29,20 +28,18 @@ const UNDO_SLACK: usize = 64 * 1024;
 const DIFF_DEADLINE: Duration = Duration::from_millis(50);
 /// `events.jsonl` is trimmed once it passes `LOG_LIMIT`, down to the newest
 /// `LOG_KEEP` plus up to `PERSON_CARRY` of the person's older events, which
-/// are what the inbox and `jelly see` report.
+/// are what the inbox and `jelly look` report.
 const LOG_LIMIT: u64 = 8 << 20;
 const LOG_KEEP: usize = 4 << 20;
 const PERSON_CARRY: usize = 1 << 20;
 /// How much of `events.jsonl` a backwards read takes at a time.
 const LOG_CHUNK: u64 = 64 * 1024;
 
-pub fn resolve_name<'a>(name: &str, project: &str, identities: impl IntoIterator<Item = &'a str>) -> String {
-    if name.contains(':') || name == PAGE { return name.into(); }
-    let preferred = format!("{project}:{name}");
-    let hits: Vec<&str> = identities.into_iter()
-        .filter(|id| id.split_once(':').is_some_and(|(_, short)| short == name)).collect();
-    if !project.is_empty() && hits.contains(&preferred.as_str()) { return preferred; }
-    if hits.len() == 1 { hits[0].into() } else { name.into() }
+/// The jelly a name means in `project`: a short name is that project's jelly,
+/// or the jelly with no project when `project` is "". The runtime's
+/// `jelly.other(name)` follows the same rule.
+pub fn full_name(name: &str, project: &str) -> String {
+    if name.contains(':') || name == PAGE || project.is_empty() { name.into() } else { format!("{project}:{name}") }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -51,48 +48,57 @@ pub struct Jelly {
     pub view: String,
     pub verbs: String,
     pub state: Value,
-    /// Bumps on every change of any kind.
+    /// Bumps when the view, verbs or state change: a verb call, a set, an undo
+    /// or a shape of the view or verbs. Comments, asks and answers leave it
+    /// alone; an event's `seq` counts those.
     pub version: u64,
     /// Bumps when the view or verbs change; an open view reloads when it does.
     pub view_rev: u64,
-    pub pinned: bool,
+    pub kept: bool,
     pub made_by: String,
+    /// Who last shaped it, if anyone. With `made_by` this says whose jelly it is (`owner`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shaped_by: Option<String>,
     pub updated_ms: u64,
-    /// When the agent made it; the surface's stream is in this order.
+    /// When the agent made it; the jelly page shows it.
     #[serde(default)]
     pub created_ms: u64,
     /// One line from the agent on what this jelly is for, shown beside it.
     #[serde(default)]
     pub about: String,
-    /// Hidden from the surface after a quiet week; any change brings it back.
+    /// Hidden from the jelly page after a quiet week; any change brings it back.
     #[serde(default)]
     pub archived: bool,
-    /// Comments pinned to elements of the view. Kept apart from state: they are
+    /// Comments kept to elements of the view. Kept apart from state: they are
     /// about the jelly, not part of it, and undo does not touch them.
     #[serde(default)]
-    #[serde(alias = "feedback")]
     pub comments: Vec<Comment>,
-    /// What the agent put in front of the person: asks to answer, things to
-    /// look at. Beside state like comments; undo does not touch them.
+    /// The asks the agent put in front of the person. Beside state like
+    /// comments; undo does not touch them.
     #[serde(default)]
-    pub attention: Vec<Attention>,
+    pub asks: Vec<Ask>,
     /// Set while an agent says it is changing this jelly, so the person waits.
     #[serde(default)]
     pub working: Option<Value>,
     /// Notes agents leave for the next agent: what this jelly is for, how its
-    /// verbs are meant to be used, what the person said. `jelly see` shows them.
+    /// verbs are meant to be used, what the person said. `jelly look` shows them.
     #[serde(default)]
     pub notes: Vec<Value>,
+    /// What people did here since they last pressed Send. The view's Send
+    /// button shows it; `send` sets it back to zero.
+    #[serde(default)]
+    pub unsent: u32,
 }
 
-/// One item for the person's attention: an ask wants an answer (an option, or
-/// text), a look wants a glance (seen, or a word back). Items asked together,
-/// as one `jelly ask --spec` round, share a group.
-#[derive(Serialize, Deserialize, Clone, Debug)]
-#[serde(from = "AttentionOnDisk")]
-pub struct Attention {
+/// One ask for the person's attention. It wants an option or words, or, when
+/// `seen`, a glance: "seen", or a word back. Asks made together, as one
+/// `jelly ask --spec` round, share a group.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Ask {
     pub id: String,
-    pub kind: AttentionKind,
+    /// The person can answer with nothing, meaning "seen" (`jelly ask --seen`).
+    #[serde(default)]
+    pub seen: bool,
     pub title: String,
     /// More to read before answering.
     #[serde(default)]
@@ -113,46 +119,51 @@ pub struct Attention {
     #[serde(default)]
     pub answer: Option<Answer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub withdrawn: Option<Stamp>,
+    pub unasked: Option<Stamp>,
+}
+
+/// Where a comment points, in words: its element's selector, or "the whole
+/// jelly" for one with no selector, which the person asks from the jelly
+/// page's header about the jelly as a whole.
+pub fn comment_place(anchor: &Value) -> &str {
+    anchor["selector"].as_str().unwrap_or("the whole jelly")
 }
 
 impl Comment {
+    pub fn is_whole_jelly(&self) -> bool {
+        !self.anchor["selector"].is_string()
+    }
+
     /// The agent replied last on an open thread: the person has something to read.
     pub fn awaiting_person(&self) -> bool {
-        !self.resolved && self.replies.last().is_some_and(|r| r.by != PERSON)
+        !self.resolved && self.replies.last().is_some_and(|r| !is_person(&r.by))
     }
 }
 
-impl Attention {
+impl Ask {
     pub fn is_open(&self) -> bool {
-        self.answer.is_none() && self.withdrawn.is_none()
+        self.answer.is_none() && self.unasked.is_none()
     }
 
-    /// One line for agents, `a1 ask "Which order?" [a★/b] at #list`: `jelly see`
-    /// and `jelly attention` both use it.
+    /// One line for agents, `a1 ask "Which order?" [a★/b] at #list`: `jelly look`
+    /// and `jelly waiting` both use it. A seen ask shows `[seen]`.
     pub fn summary(&self) -> String {
-        let opts = self.options.iter().map(|o| format!("{}{}", o.id, if self.recommend.as_deref() == Some(o.id.as_str()) { "★" } else { "" })).collect::<Vec<_>>().join("/");
-        let kind = if self.kind == AttentionKind::Look { "look" } else { "ask" };
-        format!("{} {kind} {:?}{}{}", self.id, self.title, if opts.is_empty() { String::new() } else { format!(" [{opts}]") }, self.anchor["selector"].as_str().map(|s| format!(" at {s}")).unwrap_or_default())
+        let opts = if self.seen { "seen".into() } else {
+            self.options.iter().map(|o| format!("{}{}", o.id, if self.recommend.as_deref() == Some(o.id.as_str()) { "★" } else { "" })).collect::<Vec<_>>().join("/")
+        };
+        format!("{} ask {:?}{}{}", self.id, self.title, if opts.is_empty() { String::new() } else { format!(" [{opts}]") }, self.anchor["selector"].as_str().map(|s| format!(" at {s}")).unwrap_or_default())
     }
-}
-
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum AttentionKind {
-    Ask,
-    Look,
 }
 
 /// One choice in an ask. Only `id` and `label` are needed; the rest is there
 /// when the agent lays out tradeoffs.
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct AskOption {
     pub id: String,
-    #[serde(default, alias = "title")]
+    #[serde(default)]
     pub label: String,
     /// What picking it does, in a sentence.
-    #[serde(default, alias = "summary", skip_serializing_if = "String::is_empty")]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub does: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gains: Vec<String>,
@@ -165,9 +176,9 @@ pub struct AskOption {
     pub preview: String,
 }
 
-/// The person's answer: an option, words, or both. A look answered with
+/// The person's answer: an option, words, or both. A seen ask answered with
 /// neither means "seen".
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Answer {
     #[serde(default)]
     pub option: Option<String>,
@@ -177,55 +188,13 @@ pub struct Answer {
     pub at_ms: u64,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Stamp {
     pub by: String,
     pub at_ms: u64,
 }
 
-/// Reads items saved before withdrawals had their own field
-/// (`answer: {"withdrawn": true, …}`) and before `detail` became `context`.
-#[derive(Deserialize)]
-struct AttentionOnDisk {
-    id: String,
-    kind: AttentionKind,
-    title: String,
-    #[serde(default, alias = "detail")]
-    context: String,
-    #[serde(default)]
-    anchor: Value,
-    #[serde(default)]
-    options: Vec<AskOption>,
-    #[serde(default)]
-    recommend: Option<String>,
-    #[serde(default)]
-    why: String,
-    #[serde(default)]
-    group: Option<String>,
-    by: String,
-    at_ms: u64,
-    #[serde(default)]
-    answer: Option<Value>,
-    #[serde(default)]
-    withdrawn: Option<Stamp>,
-}
-
-impl From<AttentionOnDisk> for Attention {
-    fn from(d: AttentionOnDisk) -> Self {
-        let mut withdrawn = d.withdrawn;
-        let answer = match d.answer {
-            Some(v) if v.get("withdrawn").is_some() => {
-                withdrawn = Some(Stamp { by: v["by"].as_str().unwrap_or("agent").into(), at_ms: v["at_ms"].as_u64().unwrap_or(0) });
-                None
-            }
-            Some(v) => serde_json::from_value(v).ok(),
-            None => None,
-        };
-        Attention { id: d.id, kind: d.kind, title: d.title, context: d.context, anchor: d.anchor, options: d.options, recommend: d.recommend, why: d.why, group: d.group, by: d.by, at_ms: d.at_ms, answer, withdrawn }
-    }
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Comment {
     pub id: String,
     /// Where in the view: `{"selector": "#opt-b .preview", "quote": "first words"}`.
@@ -239,21 +208,34 @@ pub struct Comment {
     pub replies: Vec<Reply>,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Reply {
     pub text: String,
     pub by: String,
     pub at_ms: u64,
+    /// Its author changed the text after posting it; `at_ms` is when.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub edited: bool,
+}
+
+/// Why `by` cannot change or take back a reply on comment `id`: it wrote none there.
+fn no_reply(name: &str, id: &str, by: &str) -> Error {
+    Error::Invalid(format!("{name} has no reply by {by} on comment {id}"))
+}
+
+/// A jelly's view and state at an earlier version, for `jelly look --compare`.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Past {
+    pub view: String,
+    pub state: Value,
+    pub version: u64,
 }
 
 /// What it takes to go back one change. `state` turns the pretty-printed
 /// state after the change back into the one before; `view` and `verbs` hold
-/// what a reshape replaced, and are absent when it kept them.
+/// what a shape replaced, and are absent when it kept them.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 struct Step {
-    /// Existing snapshot history must survive upgrade, even above the new byte budget.
-    #[serde(default)]
-    legacy: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     state: Vec<Hunk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -261,6 +243,8 @@ struct Step {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     verbs: Option<String>,
     view_rev: u64,
+    /// The jelly's version before the change, which this step goes back to.
+    version: u64,
 }
 
 /// Replace `remove` lines of the pretty-printed state, starting at line `at`, with `lines`.
@@ -272,67 +256,24 @@ struct Hunk {
 }
 
 impl Step {
-    fn for_rev(view_rev: u64) -> Step {
-        Step { view_rev, ..Step::default() }
+    /// A step back to the jelly as it is now, before the change being made.
+    fn before(j: &Jelly) -> Step {
+        Step { view_rev: j.view_rev, version: j.version, ..Step::default() }
     }
 
     fn budget_bytes(&self) -> usize {
-        if self.legacy {
-            return 0;
-        }
         let lines: usize = self.state.iter().flat_map(|h| &h.lines).map(String::len).sum();
         lines + self.view.as_ref().map_or(0, String::len) + self.verbs.as_ref().map_or(0, String::len)
     }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
-#[serde(from = "EntryOnDisk")]
 struct Entry {
     jelly: Jelly,
     steps: Vec<Step>,
-}
-
-/// Reads jellies saved when undo kept a full copy of view, verbs and state per change.
-#[derive(Deserialize)]
-struct EntryOnDisk {
-    jelly: Jelly,
-    #[serde(default)]
-    undo: Vec<Snapshot>,
-    #[serde(default)]
-    steps: Vec<Step>,
-}
-
-#[derive(Deserialize)]
-struct Snapshot {
-    view: String,
-    verbs: String,
-    state: Value,
-    view_rev: u64,
-}
-
-impl From<EntryOnDisk> for Entry {
-    fn from(d: EntryOnDisk) -> Self {
-        if d.undo.is_empty() {
-            return Entry { jelly: d.jelly, steps: d.steps };
-        }
-        // Oldest first: each snapshot is what the change after it replaced.
-        let mut entry = Entry { jelly: d.jelly, steps: Vec::new() };
-        for (i, snap) in d.undo.iter().enumerate() {
-            let (view, verbs, state) = match d.undo.get(i + 1) {
-                Some(next) => (&next.view, &next.verbs, &next.state),
-                None => (&entry.jelly.view, &entry.jelly.verbs, &entry.jelly.state),
-            };
-            let step = Step {
-                legacy: true,
-                state: state_step(state, &snap.state),
-                view: (snap.view != *view).then(|| snap.view.clone()),
-                verbs: (snap.verbs != *verbs).then(|| snap.verbs.clone()),
-                view_rev: snap.view_rev,
-            };
-            entry.steps.push(step);
-        }
-        entry
-    }
+    /// The oldest version whose view, verbs and state `steps` can rebuild. Undo
+    /// and dropped steps move it up: an undone change cannot be rebuilt.
+    history_from: u64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -348,6 +289,10 @@ pub struct InboxRequest {
     #[serde(default)]
     pub project: String,
     pub reader: InboxReader,
+    /// Only events on jellies this agent owns (`Jelly::owner`). A filtered read
+    /// keeps its own cursor, so it never moves an unfiltered reader past events.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mine: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -372,8 +317,7 @@ pub struct InboxItem {
 
 impl From<Event> for InboxItem {
     fn from(event: Event) -> Self {
-        let text = event.describe();
-        Self { event, text }
+        Self { text: event.heard(1), event }
     }
 }
 
@@ -381,15 +325,24 @@ impl From<Event> for InboxItem {
 struct InboxCursor {
     project: String,
     reader: InboxReader,
-    #[serde(flatten)]
-    position: InboxPosition,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mine: Option<String>,
+    /// The reader has heard every event up to this one.
+    seq: u64,
+    /// When the reader last started or committed a read. An entry without it
+    /// counts as read now.
+    #[serde(default = "now_ms")]
+    read_ms: u64,
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(untagged)]
-enum InboxPosition {
-    After { seq: u64 },
-    Recent { since_ms: u64 },
+/// A reader idle this long is dropped the next time the file is written, so
+/// `inbox-readers.json` does not grow with every conversation that ever read.
+const READER_IDLE_MS: u64 = 30 * 24 * 3_600_000;
+
+impl InboxCursor {
+    fn matches(&self, req: &InboxRequest) -> bool {
+        self.project == req.project && self.reader == req.reader && self.mine == req.mine
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -409,23 +362,74 @@ pub struct Event {
     /// For a person's verb call: the element they used, `{"selector", "text"}`.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub source: Option<Value>,
+    /// A person's verb call the view made with `{ quiet: true }`. It does not
+    /// count toward Send (`unsent`).
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub quiet: bool,
     pub version: u64,
     pub view_rev: u64,
     /// Sent to live listeners, never written to the log.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub state: Option<Value>,
+    /// The jelly's count toward Send after this change, which the runtime's
+    /// Send button shows. Like `state`, for live listeners only.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub unsent: Option<u32>,
+}
+
+/// One change as the relay of a shared jelly made it (relay/src/index.ts).
+#[derive(Deserialize, Clone, Debug)]
+pub struct Mirrored {
+    pub seq: u64,
+    pub at_ms: u64,
+    /// `Unknown` for a kind a newer relay made, so the mirror goes on.
+    #[serde(deserialize_with = "known_or_unknown")]
+    pub kind: EventKind,
+    pub by: String,
+    #[serde(default)]
+    pub verb: Option<String>,
+    #[serde(default)]
+    pub args: Option<Value>,
+    #[serde(default)]
+    pub source: Option<Value>,
+    #[serde(default)]
+    pub quiet: bool,
+    pub version: u64,
+    pub view_rev: u64,
+    /// The relay's count toward Send after the change.
+    #[serde(default)]
+    pub unsent: Option<u32>,
+}
+
+fn known_or_unknown<'de, D: serde::Deserializer<'de>>(d: D) -> Result<EventKind, D::Error> {
+    let kind = String::deserialize(d)?;
+    Ok(serde_json::from_value(Value::String(kind)).unwrap_or(EventKind::Unknown))
+}
+
+/// The parts of a shared jelly the relay sends after a change; the view and
+/// verbs only when they may have changed.
+#[derive(Deserialize, Default, Debug)]
+pub struct MirroredDoc {
+    pub state: Option<Value>,
+    pub view: Option<String>,
+    pub verbs: Option<String>,
+    pub about: Option<String>,
+    pub comments: Option<Vec<Comment>>,
+    pub asks: Option<Vec<Ask>>,
+    pub unsent: Option<u32>,
+    pub version: Option<u64>,
+    pub view_rev: Option<u64>,
 }
 
 /// Every kind of change. Adding one means adding it here and to `describe`.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum EventKind {
-    New,
-    Call,
-    Reshape,
+    Make,
+    Do,
+    Shape,
     Undo,
-    Pin,
-    #[serde(alias = "project")]
+    Keep,
     Move,
     Remove,
     Archive,
@@ -435,40 +439,93 @@ pub enum EventKind {
     Working,
     Comment,
     Reply,
+    Unreply,
     Resolve,
-    Attention,
+    Ask,
     Answer,
-    Withdraw,
+    Unask,
+    /// The person hands the turn back: "I am done here for now, go on".
+    Send,
     Set,
+    /// A shared jelly's PIN locked after too many wrong tries (by `relay`).
+    Lock,
+    /// A shared jelly caught up from its relay without hearing some changes one
+    /// by one (by `relay`, `Store::caught_up`). It is heard, and does not end a wait.
+    Missed,
+    /// A kind of change a newer relay made that this jelly does not know
+    /// (`Mirrored::kind`). Its mirror still applies the jelly as the relay sent it.
+    Unknown,
 }
 
 impl EventKind {
     /// Things the person did that an agent should hear about.
     pub fn is_for_agent(self) -> bool {
-        matches!(self, EventKind::Call | EventKind::Comment | EventKind::Reply | EventKind::Resolve | EventKind::Undo | EventKind::Answer)
+        matches!(self, EventKind::Do | EventKind::Comment | EventKind::Reply | EventKind::Resolve | EventKind::Undo | EventKind::Answer | EventKind::Send)
     }
 }
 
-/// The person, as recorded in `by`. Agents use their own names.
+/// Whether a change adds one to the jelly's count toward Send (`unsent`): a
+/// person's verb call (unless quiet), comment, reply, resolve, answer or undo.
+/// `send` sets the count back to zero. `relay/src/ops.ts` counts the same way.
+pub fn counts_toward_send(kind: EventKind, by: &str, quiet: bool) -> bool {
+    is_person(by) && kind != EventKind::Send && kind.is_for_agent() && !quiet
+}
+
+/// The person, as recorded in `by`. A person who named themselves in the
+/// browser writes as `person:<name>`. Agents use their own names.
 pub const PERSON: &str = "person";
+
+/// The daemon running a jelly's feed (`jelly feed`), as recorded in `by`.
+pub const FEED: &str = "feed";
+
+/// Made by a person, named or not.
+pub fn is_person(by: &str) -> bool {
+    by == PERSON || viewer(by).is_some()
+}
+
+/// The name a person gave themselves (`person:ana` is `ana`), if any.
+pub fn viewer(by: &str) -> Option<&str> {
+    by.strip_prefix("person:").filter(|n| !n.is_empty())
+}
+
+/// ` by ana` for a person who named themselves; nothing otherwise.
+pub fn named(by: &str) -> String {
+    viewer(by).map(|n| format!(" by {n}")).unwrap_or_default()
+}
 /// The internal jelly that is the jelly page.
-pub const PAGE: &str = "surface";
+pub const PAGE: &str = "page";
 
 impl Event {
     pub fn is_inbox_item(&self, project: &str) -> bool {
-        self.by == PERSON && self.jelly != PAGE && self.kind.is_for_agent()
-            && (project.is_empty() || self.jelly.starts_with(&format!("{project}:")))
+        // A lock and a change of an unknown kind come from the relay, and say what to do.
+        let heard = matches!(self.kind, EventKind::Lock | EventKind::Unknown | EventKind::Missed) || is_person(&self.by) && self.kind.is_for_agent();
+        heard && self.jelly != PAGE && (project.is_empty() || self.jelly.starts_with(&format!("{project}:")))
     }
 
-    /// One line on what happened, for agents: the inbox and `jelly see` both use it.
+    /// One line on what happened, for agents: the inbox and `jelly look` both use it.
     pub fn describe(&self) -> String {
+        self.describe_times(1)
+    }
+
+    /// The inbox's line: `describe`, after the name of a person who gave one.
+    /// For a call, `times` above one says the line stands for that many calls
+    /// of its verb and shows the last one's args: `pos ×212, last {"progress":0.84}`.
+    pub fn heard(&self, times: usize) -> String {
+        match viewer(&self.by) {
+            Some(name) => format!("{name} {}", self.describe_times(times)),
+            None => self.describe_times(times),
+        }
+    }
+
+    fn describe_times(&self, times: usize) -> String {
         let a = self.args.clone().unwrap_or(Value::Null);
         let s = |v: &Value| v.as_str().unwrap_or("").to_string();
         let clip = |t: String| if t.chars().count() > 200 { format!("{}…", t.chars().take(200).collect::<String>()) } else { t };
         match self.kind {
-            EventKind::Call => {
+            EventKind::Do => {
                 let via = self.source.as_ref().and_then(|x| x["text"].as_str()).filter(|t| !t.is_empty()).map(|t| format!(" (via {t:?})")).unwrap_or_default();
-                format!("{} {}{via}", self.verb.as_deref().unwrap_or("?"), clip(a.to_string()))
+                let times = if times > 1 { format!("×{times}, last ") } else { String::new() };
+                format!("{} {times}{}{via}", self.verb.as_deref().unwrap_or("?"), clip(a.to_string()))
             }
             EventKind::Answer => {
                 let pick = a["option"].as_str().map(|o| format!(" → {o}")).unwrap_or_default();
@@ -476,29 +533,43 @@ impl Event {
                 let seen = if pick.is_empty() && text.is_empty() { " → seen" } else { "" };
                 format!("answered {} {:?}{pick}{seen}{text}", s(&a["id"]), s(&a["title"]))
             }
-            EventKind::Comment => format!("commented on {:?}: {}", s(&a["anchor"]["quote"]), clip(s(&a["text"]))),
-            EventKind::Reply => format!("replied on comment {}: {}", s(&a["id"]), clip(s(&a["text"]))),
+            EventKind::Comment if a["anchor"]["selector"].is_string() => format!("commented on {:?}: {}", s(&a["anchor"]["quote"]), clip(s(&a["text"]))),
+            EventKind::Comment => format!("commented on the whole jelly, not one part: {}", clip(s(&a["text"]))),
+            EventKind::Reply if a["edited"] == Value::Bool(true) => format!("changed their reply on comment {}: {}", s(&a["id"]), clip(s(&a["text"]))),
+            EventKind::Unreply => format!("took back their reply on comment {}: {}", s(&a["id"]), clip(s(&a["text"]))),
+            EventKind::Reply => format!("replied on comment {}{}: {}", s(&a["id"]), if a["anchor"]["selector"].is_string() { "" } else { " (about the whole jelly)" }, clip(s(&a["text"]))),
             EventKind::Resolve => format!("resolved comment {}", s(&a)),
             EventKind::Undo => "undid the last state change".into(),
-            EventKind::Attention => format!("asked {:?}", s(&a["title"])),
-            EventKind::Withdraw => format!("withdrew {}", s(&a)),
+            EventKind::Ask => format!("asked {:?}", s(&a["title"])),
+            EventKind::Unask => format!("unasked {}", s(&a)),
+            EventKind::Send => match a.as_u64() { Some(1) => "sent 1 change: your turn".into(), Some(n) => format!("sent {n} changes: your turn"), None => "sent: your turn".into() },
             EventKind::Set => match s(&a["pointer"]).as_str() { "" => "set the whole state".into(), p => format!("set {p}") },
             EventKind::Working => match a.as_str() { Some(w) => format!("started working: {w}"), None => "finished working".into() },
             EventKind::Note => format!("left a note: {}", clip(s(&a))),
             EventKind::Move => format!("moved here from {}", s(&a["from"])),
-            EventKind::Pin => if a == Value::Bool(true) { "pinned it".into() } else { "unpinned it".into() },
-            EventKind::Asset => format!("added {}", s(&a["file"])),
-            EventKind::New => "made it".into(),
-            EventKind::Reshape => "reshaped it".into(),
+            EventKind::Keep => if a == Value::Bool(true) { "kept it".into() } else { "stopped keeping it".into() },
+            EventKind::Asset => format!("{} {}", if a["removed"] == Value::Bool(true) { "removed" } else { "added" }, s(&a["file"])),
+            EventKind::Make => "made it".into(),
+            EventKind::Shape => "shaped it".into(),
             EventKind::Remove => "removed it".into(),
             EventKind::Archive => "archived it".into(),
             EventKind::Restore => "restored it".into(),
+            EventKind::Missed => match a["missed"].as_u64() {
+                Some(0) | None => format!("caught up from the relay: this home was behind its share (restored from a backup?), so it took the jelly as the relay has it; `jelly state {}` shows it, and `jelly look {}` what people did", self.jelly, self.jelly),
+                Some(n) => format!("caught up from the relay: {} on the shared jelly {} not heard one by one (the relay keeps a week of them); `jelly state {}` has the jelly as it is now, and `jelly look {}` what people did",
+                    if n == 1 { "1 change".into() } else { format!("{n} changes") }, if n == 1 { "was" } else { "were" }, self.jelly, self.jelly),
+            },
+            EventKind::Unknown => format!("made {} of a kind this jelly does not know; `jelly update`, and `jelly state {}` has the jelly as it is now",
+                if times > 1 { format!("{times} changes") } else { "a change".into() }, self.jelly),
+            EventKind::Lock => format!("the PIN locked after {} wrong tries, so nobody new can join and its room is over; people already in keep their links. `jelly share {} --pin` makes a new one",
+                a["tries"], self.jelly),
         }
     }
 }
 
 #[derive(Debug, PartialEq)]
 pub enum Error {
+    /// The name, and the jellies elsewhere with that short name (`Store::missing`).
     NotFound(String),
     Exists(String),
     Invalid(String),
@@ -508,7 +579,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Error::NotFound(n) => write!(f, "no jelly named {n}"),
-            Error::Exists(n) => write!(f, "a jelly named {n} already exists; reshape it or pass replace"),
+            Error::Exists(n) => write!(f, "a jelly named {n} already exists; shape it or pass --replace"),
             Error::Invalid(m) => f.write_str(m),
         }
     }
@@ -524,14 +595,35 @@ impl From<Error> for BatchError {
     fn from(error: Error) -> Self { Self { events: Vec::new(), error } }
 }
 
+/// The verbs and the state one verb call runs against.
+pub struct VerbRead {
+    verbs: String,
+    state: Value,
+}
+
+impl VerbRead {
+    /// Runs the verb on this copy and returns the state it made. This is the
+    /// slow part of a call, up to the verb's time limit, and touches no store.
+    pub fn run(&self, verb: &str, args: &Value, by: &str) -> Result<Value, Error> {
+        verbs::run(&self.verbs, verb, &self.state, args, by, now_ms()).map_err(Error::Invalid)
+    }
+}
+
 pub struct Store {
     dir: PathBuf,
     jellies: BTreeMap<String, Entry>,
     seq: u64,
     recent: BTreeMap<String, RecentEvents>,
-    timestamps: TimestampIndex,
+    /// How many times `events.jsonl` has been trimmed (replaced) since open.
+    trims: u64,
     /// The element behind the verb call being committed; taken by the next event.
     source: Option<Value>,
+    /// Whether the verb call being committed is quiet; taken by the next record.
+    quiet: bool,
+    /// When a mirrored change happened on the relay; taken by the next event.
+    at_ms: Option<u64>,
+    /// The relay's count toward Send after a mirrored change; taken by the next record.
+    unsent: Option<u32>,
     #[cfg(test)]
     pub log_failure: Option<(u64, usize)>,
 }
@@ -544,7 +636,7 @@ struct RecentEvents {
 
 impl RecentEvents {
     fn push(&mut self, event: Event) {
-        if event.by == PERSON {
+        if is_person(&event.by) {
             if self.person.len() == 8 {
                 self.person.remove(0);
             }
@@ -554,25 +646,19 @@ impl RecentEvents {
     }
 }
 
-type TimestampIndex = BTreeMap<(u64, u64), (u64, usize)>;
-
-fn read_event_history(path: &Path) -> std::io::Result<(u64, BTreeMap<String, RecentEvents>, TimestampIndex)> {
+fn read_event_history(path: &Path) -> std::io::Result<(u64, BTreeMap<String, RecentEvents>)> {
     let log = read_optional(path)?;
     if !log.is_empty() && !log.ends_with('\n') {
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "event log is missing its final newline"));
     }
     let mut seq = 0;
     let mut recent = BTreeMap::<String, RecentEvents>::new();
-    let mut timestamps = BTreeMap::new();
-    let mut offset = 0;
     for line in log.split_inclusive('\n') {
         let event: Event = serde_json::from_str(line)?;
-        timestamps.insert((event.at_ms, event.seq), (offset, line.len()));
-        offset += line.len() as u64;
         seq = seq.max(event.seq);
         recent.entry(event.jelly.clone()).or_default().push(event);
     }
-    Ok((seq, recent, timestamps))
+    Ok((seq, recent))
 }
 
 impl Store {
@@ -597,8 +683,12 @@ impl Store {
             }
         }
         // Sequence numbers continue across restarts, so an event's seq is unique.
-        let (seq, recent, timestamps) = read_event_history(&dir.join("events.jsonl"))?;
-        Ok(Store { dir: dir.to_path_buf(), jellies, seq, recent, timestamps, source: None, #[cfg(test)] log_failure: None })
+        let (seq, recent) = read_event_history(&dir.join("events.jsonl"))?;
+        let mut store = Store { dir: dir.to_path_buf(), jellies, seq, recent, trims: 0, source: None, quiet: false, at_ms: None, unsent: None, #[cfg(test)] log_failure: None };
+        // Without the log, numbering would restart below what readers have
+        // already committed, and they would never hear the new events (#69).
+        store.seq = store.inbox_cursors()?.iter().map(|c| c.seq).fold(store.seq, u64::max);
+        Ok(store)
     }
 
     pub fn list(&self) -> impl Iterator<Item = &Jelly> {
@@ -606,11 +696,23 @@ impl Store {
     }
 
     pub fn get(&self, name: &str) -> Result<&Jelly, Error> {
-        self.jellies.get(name).map(|e| &e.jelly).ok_or_else(|| Error::NotFound(name.into()))
+        self.jellies.get(name).map(|e| &e.jelly).ok_or_else(|| self.missing(name))
+    }
+
+    /// No jelly is called `name`. When jellies in other projects have its short
+    /// name, it says which, so a short name never quietly reaches another project.
+    fn missing(&self, name: &str) -> Error {
+        let short = |id: &str| id.split_once(':').map_or(id, |(_, s)| s).to_string();
+        let elsewhere: Vec<String> = self.jellies.keys().filter(|id| short(id) == short(name))
+            .map(|id| if id.contains(':') { id.clone() } else { format!("{id}, which has no project") }).collect();
+        if elsewhere.is_empty() {
+            return Error::NotFound(name.into());
+        }
+        Error::NotFound(format!("{name}; did you mean {}? A short name means a jelly of this project only", elsewhere.join(" or ")))
     }
 
     #[allow(clippy::too_many_arguments)] // one call site per caller; a struct would only rename the arguments
-    pub fn create(
+    pub fn make(
         &mut self,
         name: &str,
         view: String,
@@ -629,7 +731,7 @@ impl Store {
             return Err(Error::Exists(name.into()));
         }
         verbs::check(&verbs_src).map_err(Error::Invalid)?;
-        let pinned = self.jellies.get(name).is_some_and(|e| e.jelly.pinned);
+        let kept = self.jellies.get(name).is_some_and(|e| e.jelly.kept);
         let jelly = Jelly {
             name: name.into(),
             view,
@@ -637,61 +739,85 @@ impl Store {
             state,
             version: 1,
             view_rev: 1,
-            pinned,
+            kept,
             made_by: by.into(),
+            shaped_by: None,
             updated_ms: now_ms(),
             created_ms: now_ms(),
             about: about.trim().into(),
             archived: false,
             comments: Vec::new(),
-            attention: Vec::new(),
+            asks: Vec::new(),
             working: None,
             notes: Vec::new(),
+            unsent: 0,
         };
-        let previous_entry = self.jellies.insert(name.into(), Entry { jelly, steps: Vec::new() });
-        self.commit(name, EventKind::New, by, None, None, vec![String::new()], previous_entry)
+        let previous_entry = self.jellies.insert(name.into(), Entry { jelly, steps: Vec::new(), history_from: 1 });
+        self.commit(name, EventKind::Make, by, None, None, vec![String::new()], previous_entry)
     }
 
-    pub fn call(&mut self, name: &str, verb: &str, args: Value, by: &str) -> Result<Event, Error> {
-        self.call_from(name, verb, args, by, None)
+    pub fn do_verb(&mut self, name: &str, verb: &str, args: Value, by: &str) -> Result<Event, Error> {
+        self.do_verb_from(name, verb, args, by, None, false)
     }
 
-    /// A verb call that also records the element the person used.
-    pub fn call_from(&mut self, name: &str, verb: &str, args: Value, by: &str, source: Option<Value>) -> Result<Event, Error> {
+    /// A verb call that also records the element the person used, and whether
+    /// the view made it quiet (then it does not count toward Send).
+    pub fn do_verb_from(&mut self, name: &str, verb: &str, args: Value, by: &str, source: Option<Value>, quiet: bool) -> Result<Event, Error> {
+        let read = self.verb_read(name)?;
+        let next = read.run(verb, &args, by)?;
+        Ok(self.commit_verb(name, &read, next, verb, args, by, source, quiet)?.expect("nothing changed the jelly between the read and the commit"))
+    }
+
+    /// What a verb call on the jelly reads. The daemon takes it under the store
+    /// lock and runs the verb after letting the lock go (`App::do_verb`).
+    pub fn verb_read(&self, name: &str) -> Result<VerbRead, Error> {
+        let j = self.get(name)?;
+        Ok(VerbRead { verbs: j.verbs.clone(), state: j.state.clone() })
+    }
+
+    /// Commits `next`, the state a verb made from `read`. `None`, with nothing
+    /// changed, when the jelly's state or verbs are no longer the ones the verb
+    /// read: a commit only ever applies to the state its verb saw.
+    #[allow(clippy::too_many_arguments)]
+    pub fn commit_verb(&mut self, name: &str, read: &VerbRead, next: Value, verb: &str, args: Value, by: &str, source: Option<Value>, quiet: bool) -> Result<Option<Event>, Error> {
         let previous_entry = self.jellies.get(name).cloned();
         let entry = self.entry(name)?;
-        let next = verbs::run(&entry.jelly.verbs, verb, &entry.jelly.state, &args, by, now_ms()).map_err(Error::Invalid)?;
+        if entry.jelly.state != read.state || entry.jelly.verbs != read.verbs {
+            return Ok(None);
+        }
         let mut changed = Vec::new();
         diff(&entry.jelly.state, &next, &mut String::new(), &mut changed);
-        let step = Step { state: state_step(&next, &entry.jelly.state), ..Step::for_rev(entry.jelly.view_rev) };
+        let step = Step { state: state_step(&next, &entry.jelly.state), ..Step::before(&entry.jelly) };
         entry.jelly.state = next;
         push_step(entry, step);
         self.source = source;
-        self.commit(name, EventKind::Call, by, Some(verb.into()), Some(args), changed, previous_entry)
+        self.quiet = quiet;
+        self.commit(name, EventKind::Do, by, Some(verb.into()), Some(args), changed, previous_entry).map(Some)
     }
 
     /// Replaces the view and/or verbs while keeping state. `about` alone only
     /// relabels the jelly; open views do not reload for it.
-    pub fn reshape(&mut self, name: &str, view: Option<String>, verbs_src: Option<String>, about: Option<String>, by: &str) -> Result<Event, Error> {
+    pub fn shape(&mut self, name: &str, view: Option<String>, verbs_src: Option<String>, about: Option<String>, by: &str) -> Result<Event, Error> {
         if view.is_none() && verbs_src.is_none() && about.is_none() {
-            return Err(Error::Invalid("reshape needs a new view, new verbs or a new about".into()));
+            return Err(Error::Invalid("shape needs a new view, new verbs or a new about".into()));
         }
         if let Some(src) = &verbs_src {
             verbs::check(src).map_err(|e| Error::Invalid(format!("new verbs rejected, jelly unchanged: {e}")))?;
         }
         let previous_entry = self.jellies.get(name).cloned();
         let entry = self.entry(name)?;
+        entry.jelly.shaped_by = Some(by.into());
         if let Some(a) = about {
             entry.jelly.about = a.trim().into();
         }
         if view.is_some() || verbs_src.is_some() {
             let j = &mut entry.jelly;
             let replaced = |old: &mut String, new: Option<String>| new.filter(|n| n != old).map(|n| std::mem::replace(old, n));
-            let step = Step { view: replaced(&mut j.view, view), verbs: replaced(&mut j.verbs, verbs_src), ..Step::for_rev(j.view_rev) };
+            let step = Step { view: replaced(&mut j.view, view), verbs: replaced(&mut j.verbs, verbs_src), ..Step::before(j) };
             j.view_rev += 1;
             push_step(entry, step);
         }
-        self.commit(name, EventKind::Reshape, by, None, None, Vec::new(), previous_entry)
+        self.commit(name, EventKind::Shape, by, None, None, Vec::new(), previous_entry)
     }
 
     /// Writes state directly, outside the verbs: an agent fixing its own
@@ -704,7 +830,7 @@ impl Store {
         set_at(&mut next, pointer, value).map_err(Error::Invalid)?;
         let mut changed = Vec::new();
         diff(&entry.jelly.state, &next, &mut String::new(), &mut changed);
-        let step = Step { state: state_step(&next, &entry.jelly.state), ..Step::for_rev(entry.jelly.view_rev) };
+        let step = Step { state: state_step(&next, &entry.jelly.state), ..Step::before(&entry.jelly) };
         entry.jelly.state = next;
         push_step(entry, step);
         self.commit(name, EventKind::Set, by, None, Some(serde_json::json!({"pointer": pointer})), changed, previous_entry)
@@ -730,7 +856,30 @@ impl Store {
             // version must notice and reload.
             entry.jelly.view_rev += 1;
         }
+        // The undone change is gone, so versions from before this undo cannot
+        // be told apart from it; history starts at the version the undo makes.
+        entry.history_from = entry.jelly.version + 1;
         self.commit(name, EventKind::Undo, by, None, None, changed, previous_entry)
+    }
+
+    /// The view and state as they were at `version`, rebuilt from the undo
+    /// steps. Only versions since the oldest kept step, and since the last undo,
+    /// can be rebuilt.
+    pub fn at_version(&self, name: &str, version: u64) -> Result<Past, Error> {
+        let entry = self.jellies.get(name).ok_or_else(|| self.missing(name))?;
+        let j = &entry.jelly;
+        if version > j.version || version == 0 {
+            return Err(Error::Invalid(format!("{name} is at v{}; there is no v{version}", j.version)));
+        }
+        if version < entry.history_from {
+            return Err(Error::Invalid(format!("v{version} of {name} is older than its kept history, which starts at v{}; to compare with a version later, keep it with jelly look {name} --save NAME", entry.history_from)));
+        }
+        let mut past = Past { view: j.view.clone(), state: j.state.clone(), version };
+        for step in entry.steps.iter().rev().take_while(|s| s.version >= version) {
+            past.state = restore(&past.state, &step.state).map_err(|e| Error::Invalid(format!("the undo history of {name} is damaged: {e}")))?;
+            if let Some(v) = &step.view { past.view = v.clone(); }
+        }
+        Ok(past)
     }
 
     /// Pins a comment to part of the view.
@@ -758,7 +907,11 @@ impl Store {
     /// Answers on a comment's thread. A reply leaves the thread resolved only
     /// when it says so: the agent's "done" can close it, and the person's
     /// follow-up on a closed thread opens it again.
-    pub fn reply(&mut self, name: &str, id: &str, text: &str, by: &str, resolve: bool) -> Result<Event, Error> {
+    ///
+    /// With `edit` nothing is added: the last reply `by` wrote on the thread
+    /// gets the new text, and the thread stays open or resolved as it was
+    /// unless `resolve` closes it. Nobody changes another's reply.
+    pub fn reply(&mut self, name: &str, id: &str, text: &str, by: &str, resolve: bool, edit: bool) -> Result<Event, Error> {
         let text = text.trim();
         if text.is_empty() {
             return Err(Error::Invalid("empty reply".into()));
@@ -766,10 +919,30 @@ impl Store {
         let previous_entry = self.jellies.get(name).cloned();
         let entry = self.entry(name)?;
         let f = entry.jelly.comments.iter_mut().find(|f| f.id == id).ok_or_else(|| Error::Invalid(format!("{name} has no comment {id}")))?;
-        f.replies.push(Reply { text: text.into(), by: by.into(), at_ms: now_ms() });
-        f.resolved = resolve;
-        let args = serde_json::json!({"id": id, "text": text, "resolved": resolve, "anchor": f.anchor, "comment": f.text});
+        let said = Reply { text: text.into(), by: by.into(), at_ms: now_ms(), edited: edit };
+        if edit {
+            *f.replies.iter_mut().rfind(|r| r.by == by).ok_or_else(|| no_reply(name, id, by))? = said;
+            f.resolved |= resolve;
+        } else {
+            f.replies.push(said);
+            f.resolved = resolve;
+        }
+        let mut args = serde_json::json!({"id": id, "text": text, "resolved": f.resolved, "anchor": f.anchor, "comment": f.text});
+        if edit {
+            args["edited"] = Value::Bool(true);
+        }
         self.commit(name, EventKind::Reply, by, None, Some(args), Vec::new(), previous_entry)
+    }
+
+    /// Takes back the last reply `by` wrote on a comment's thread. The thread
+    /// stays open or resolved as it was.
+    pub fn unreply(&mut self, name: &str, id: &str, by: &str) -> Result<Event, Error> {
+        let previous_entry = self.jellies.get(name).cloned();
+        let entry = self.entry(name)?;
+        let f = entry.jelly.comments.iter_mut().find(|f| f.id == id).ok_or_else(|| Error::Invalid(format!("{name} has no comment {id}")))?;
+        let own = f.replies.iter().rposition(|r| r.by == by).ok_or_else(|| no_reply(name, id, by))?;
+        let args = serde_json::json!({"id": id, "text": f.replies.remove(own).text});
+        self.commit(name, EventKind::Unreply, by, None, Some(args), Vec::new(), previous_entry)
     }
 
     /// Moves a jelly to another project ("" for none). Its id changes from
@@ -784,7 +957,7 @@ impl Store {
         if self.jellies.contains_key(&id) {
             return Err(Error::Exists(id));
         }
-        let mut entry = self.jellies.get(name).ok_or_else(|| Error::NotFound(name.into()))?.clone();
+        let mut entry = self.jellies.get(name).ok_or_else(|| self.missing(name))?.clone();
         entry.jelly.name = id.clone();
         let previous_entry = self.jellies.insert(id.clone(), entry);
         let ev = self.commit(&id, EventKind::Move, by, None, Some(serde_json::json!({"from": name})), Vec::new(), previous_entry)?;
@@ -796,20 +969,103 @@ impl Store {
         Ok(ev)
     }
 
-    /// Archives unpinned jellies nobody touched for `idle_ms`, unless they still
-    /// wait on the person (an open attention item or an open comment).
+    /// Every project and how many jellies it holds. A project is the part
+    /// before the colon in a jelly's name, so it exists while a jelly is in it;
+    /// its folder in `projects/` (made by `make_project`, or by a DESIGN.md)
+    /// lets it exist empty.
+    pub fn projects(&self) -> BTreeMap<String, usize> {
+        let mut all = BTreeMap::new();
+        if let Ok(dirs) = fs::read_dir(self.dir.join("projects")) {
+            for dir in dirs.flatten().filter(|d| d.path().is_dir()) {
+                if let Some(name) = dir.file_name().to_str().filter(|n| self.project_dir(n).is_ok()) {
+                    all.insert(name.to_string(), 0);
+                }
+            }
+        }
+        for j in self.list().filter(|j| !j.project().is_empty()) {
+            *all.entry(j.project().to_string()).or_insert(0) += 1;
+        }
+        all
+    }
+
+    /// An empty project, for jellies to be moved into.
+    pub fn make_project(&mut self, project: &str) -> Result<(), Error> {
+        let dir = self.project_dir(project)?;
+        if self.projects().contains_key(project) {
+            return Err(Error::Invalid(format!("there is already a project {project}")));
+        }
+        fs::create_dir_all(dir).map_err(|e| Error::Invalid(format!("could not make project {project}: {e}")))
+    }
+
+    /// Renames a project, or merges it into one that exists: every jelly in
+    /// `from` moves to `to` as `set_project` moves one, so each name changes
+    /// from `from:name` to `to:name`. Nothing moves if a name is taken in `to`.
+    /// `to` keeps its own DESIGN.md if it has one, else it gets `from`'s.
+    pub fn move_project(&mut self, from: &str, to: &str, by: &str) -> Result<Vec<Event>, BatchError> {
+        let (from_dir, to_dir) = (self.project_dir(from)?, self.project_dir(to)?);
+        if from == to {
+            return Err(Error::Invalid(format!("{from} is already called that")).into());
+        }
+        if !self.projects().contains_key(from) {
+            return Err(Error::Invalid(format!("no project named {from}")).into());
+        }
+        let names: Vec<String> = self.list().filter(|j| j.project() == from).map(|j| j.name.clone()).collect();
+        let taken: Vec<String> = names.iter().map(|n| format!("{to}:{}", &n[from.len() + 1..])).filter(|id| self.jellies.contains_key(id)).collect();
+        if !taken.is_empty() {
+            return Err(Error::Invalid(format!("{to} already has {}; move or remove {} first", taken.join(", "), if taken.len() == 1 { "it" } else { "them" })).into());
+        }
+        let mut events = Vec::new();
+        for name in names {
+            match self.set_project(&name, to, by) {
+                Ok(ev) => events.push(ev),
+                Err(error) => return Err(BatchError { events, error }),
+            }
+        }
+        if from_dir.exists() {
+            let (design, kept) = (from_dir.join("DESIGN.md"), to_dir.join("DESIGN.md"));
+            let moved = if !to_dir.exists() {
+                fs::create_dir_all(self.dir.join("projects")).and_then(|()| fs::rename(&from_dir, &to_dir))
+            } else if design.exists() && !kept.exists() {
+                fs::rename(&design, &kept).and_then(|()| fs::remove_dir_all(&from_dir))
+            } else {
+                fs::remove_dir_all(&from_dir)
+            };
+            if let Err(e) = moved {
+                return Err(BatchError { events, error: Error::Invalid(format!("the jellies moved, but the folder of {from} did not: {e}")) });
+            }
+        }
+        Ok(events)
+    }
+
+    /// Removes a project that holds no jelly, archived ones included.
+    pub fn remove_project(&mut self, project: &str) -> Result<(), Error> {
+        let dir = self.project_dir(project)?;
+        match self.projects().get(project) {
+            None => Err(Error::Invalid(format!("no project named {project}"))),
+            Some(0) => fs::remove_dir_all(dir).map_err(|e| Error::Invalid(format!("could not remove project {project}: {e}"))),
+            Some(n) => Err(Error::Invalid(format!("{project} still holds {n} {}; move or remove {} first", if *n == 1 { "jelly" } else { "jellies" }, if *n == 1 { "it" } else { "them" }))),
+        }
+    }
+
+    /// Archives jellies nobody keeps or touched for `idle_ms`, unless they still
+    /// wait on the person (an open ask or an open comment).
     pub fn sweep(&mut self, idle_ms: u64) -> Vec<Event> {
-        let cutoff = now_ms().saturating_sub(idle_ms);
+        let now = now_ms();
         let stale: Vec<String> = self.list()
-            .filter(|j| !j.pinned && !j.archived && j.name != "surface" && j.updated_ms < cutoff)
-            .filter(|j| j.comments.iter().all(|f| f.resolved))
-            .filter(|j| j.attention.iter().all(|a| !a.is_open()))
+            .filter(|j| j.archives_ms(idle_ms).is_some_and(|at| at < now))
             .map(|j| j.name.clone())
             .collect();
         stale.iter().filter_map(|n| match self.set_archived(n, true, "jelly") {
             Ok(ev) => Some(ev),
-            Err(e) => { eprintln!("could not archive {n}: {e}"); None }
+            Err(e) => { let _ = writeln!(std::io::stderr().lock(), "could not archive {n}: {e}"); None }
         }).collect()
+    }
+
+    /// Archived jellies nobody touched for `idle_ms` since: `sweep` archived
+    /// them, nobody restored them, and now they can go.
+    pub fn forgotten(&self, idle_ms: u64) -> Vec<String> {
+        let cutoff = now_ms().saturating_sub(idle_ms);
+        self.list().filter(|j| j.archived && !j.kept && j.updated_ms < cutoff).map(|j| j.name.clone()).collect()
     }
 
     pub fn set_archived(&mut self, name: &str, archived: bool, by: &str) -> Result<Event, Error> {
@@ -829,9 +1085,12 @@ impl Store {
         self.commit(name, EventKind::Note, by, None, Some(Value::String(text.into())), Vec::new(), previous_entry)
     }
 
-    /// Where a project keeps its DESIGN.md.
-    pub fn project_dir(&self, project: &str) -> PathBuf {
-        self.dir.join("projects").join(project)
+    /// A project's folder. The name is checked first, so a request cannot reach
+    /// outside the home with `..` or a path.
+    pub fn project_dir(&self, project: &str) -> Result<PathBuf, Error> {
+        if project.contains(':') { return Err(Error::Invalid(format!("bad project {project:?}"))); }
+        valid_name(project)?;
+        Ok(self.dir.join("projects").join(project))
     }
 
     pub fn home(&self) -> &Path {
@@ -866,6 +1125,25 @@ impl Store {
         result
     }
 
+    /// Removes a file added with `put_asset`. Like adding one, it is outside undo.
+    pub fn remove_asset(&mut self, name: &str, file: &str, by: &str) -> Result<Event, Error> {
+        valid_file(file)?;
+        let previous_entry = self.jellies.get(name).cloned();
+        self.entry(name)?;
+        let path = self.asset_dir(name).join(file);
+        let previous = match fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(Error::Invalid(format!("{name} has no asset {file}"))),
+            Err(e) => return Err(Error::Invalid(format!("could not read {file} before removing it: {e}"))),
+        };
+        fs::remove_file(&path).map_err(|e| Error::Invalid(format!("could not remove {file}: {e}")))?;
+        let result = self.commit(name, EventKind::Asset, by, None, Some(serde_json::json!({"file": file, "removed": true})), Vec::new(), previous_entry);
+        if let Err(error) = &result {
+            write_atomic(&path, &previous).map_err(|e| Error::Invalid(format!("{error}; could not restore {file}: {e}")))?;
+        }
+        result
+    }
+
     pub fn assets(&self, name: &str) -> Vec<String> {
         self.try_assets(name).unwrap_or_default()
     }
@@ -886,20 +1164,27 @@ impl Store {
         Ok(out)
     }
 
-    /// Puts something in front of the person: `{"kind": "ask"|"look", "title",
+    /// `ask_item` and `put_ask` in one, as the tests ask.
+    #[cfg(test)]
+    pub fn ask(&mut self, name: &str, spec: Value, by: &str) -> Result<Event, Error> {
+        self.put_ask(name, ask_item(&spec, by)?, by)
+    }
+
+    /// Puts an ask in front of the person, numbered after the jelly's last
+    /// one. `ask_item` builds it from an agent's spec: `{"title", "seen"?,
     /// "context"?, "anchor"?, "options"?, "recommend"?, "why"?, "group"?}`.
-    pub fn attend(&mut self, name: &str, spec: Value, by: &str) -> Result<Event, Error> {
-        let n = self.get(name)?.attention.len();
-        let item = attention_from(&spec, format!("a{}", n + 1), by)?;
-        let args = serde_json::to_value(&item).expect("serializes");
+    pub fn put_ask(&mut self, name: &str, mut item: Ask, by: &str) -> Result<Event, Error> {
         let previous_entry = self.jellies.get(name).cloned();
-        self.entry(name)?.jelly.attention.push(item);
-        self.commit(name, EventKind::Attention, by, None, Some(args), Vec::new(), previous_entry)
+        let asks = &mut self.entry(name)?.jelly.asks;
+        item.id = format!("a{}", asks.len() + 1);
+        let args = serde_json::to_value(&item).expect("serializes");
+        asks.push(item);
+        self.commit(name, EventKind::Ask, by, None, Some(args), Vec::new(), previous_entry)
     }
 
     /// One round of an ask: a set of questions the person answers together, on
     /// a jelly made for it (created with `view` and `verbs` if it does not
-    /// exist). Asking again starts a new round and withdraws what the last
+    /// exist). Asking again starts a new round and unasks what the last
     /// round left open. All or nothing: a bad question changes nothing.
     #[allow(clippy::too_many_arguments)]
     pub fn ask_round(&mut self, name: &str, spec: &Value, view: &str, verbs_src: &str, project: &str, by: &str) -> Result<Vec<Event>, BatchError> {
@@ -913,36 +1198,31 @@ impl Store {
         let exists = self.jellies.contains_key(&id);
         let round = if exists { self.get(&id)?.state["round"].as_u64().unwrap_or(0) + 1 } else { 1 };
         let group = format!("round-{round}");
-        let start = if exists { self.get(&id)?.attention.len() } else { 0 };
         // Validate every question before touching anything.
         let mut items = Vec::new();
         for (i, q) in questions.iter().enumerate() {
             let qid = q["id"].as_str().map(String::from).unwrap_or_else(|| format!("q{}", i + 1));
             let mut q = q.clone();
-            q["kind"] = "ask".into();
             q["title"] = q.get("question").cloned().or_else(|| q.get("title").cloned()).unwrap_or(Value::Null);
             q["group"] = group.clone().into();
             q["anchor"] = serde_json::json!({"selector": format!("#q-{qid}")});
-            items.push(attention_from(&q, format!("a{}", start + i + 1), by)?);
+            items.push(ask_item(&q, by)?);
         }
         let mut events = Vec::new();
         let result = (|| -> Result<(), Error> {
             if !exists {
-                events.push(self.create(&id, view.into(), verbs_src.into(), serde_json::json!({}), by, false, &title, "")?);
+                events.push(self.make(&id, view.into(), verbs_src.into(), serde_json::json!({}), by, false, &title, "")?);
             } else if self.get(&id)?.view != view {
-                events.push(self.reshape(&id, Some(view.into()), Some(verbs_src.into()), Some(title.clone()), by)?);
+                events.push(self.shape(&id, Some(view.into()), Some(verbs_src.into()), Some(title.clone()), by)?);
             }
-            let open: Vec<String> = self.get(&id)?.attention.iter().filter(|a| a.is_open()).map(|a| a.id.clone()).collect();
+            let open: Vec<String> = self.get(&id)?.asks.iter().filter(|a| a.is_open()).map(|a| a.id.clone()).collect();
             for a in open {
-                events.push(self.withdraw(&id, &a, by)?);
+                events.push(self.unask(&id, &a, by)?);
             }
             let setup = serde_json::json!({"title": title, "context": spec["context"], "round": round});
-            events.push(self.call(&id, "setup", setup, by)?);
+            events.push(self.do_verb(&id, "setup", setup, by)?);
             for item in items {
-                let args = serde_json::to_value(&item).expect("serializes");
-                let previous_entry = self.jellies.get(&id).cloned();
-                self.entry(&id)?.jelly.attention.push(item);
-                events.push(self.commit(&id, EventKind::Attention, by, None, Some(args), Vec::new(), previous_entry)?);
+                events.push(self.put_ask(&id, item, by)?);
             }
             Ok(())
         })();
@@ -953,13 +1233,13 @@ impl Store {
     }
 
     /// The person answers an item, or changes their answer: an option id,
-    /// text, or both. A look can be answered with nothing, meaning "seen".
+    /// text, or both. A seen ask can be answered with nothing, meaning "seen".
     pub fn answer(&mut self, name: &str, id: &str, option: Option<&str>, text: &str, by: &str) -> Result<Event, Error> {
         let previous_entry = self.jellies.get(name).cloned();
         let entry = self.entry(name)?;
-        let item = entry.jelly.attention.iter_mut().find(|a| a.id == id).ok_or_else(|| Error::Invalid(format!("{name} has no attention item {id}")))?;
-        if item.withdrawn.is_some() {
-            return Err(Error::Invalid(format!("{id} was withdrawn")));
+        let item = entry.jelly.asks.iter_mut().find(|a| a.id == id).ok_or_else(|| Error::Invalid(format!("{name} has no ask {id}")))?;
+        if item.unasked.is_some() {
+            return Err(Error::Invalid(format!("{id} was unasked")));
         }
         if let Some(o) = option {
             if !item.options.iter().any(|x| x.id == o) {
@@ -967,21 +1247,29 @@ impl Store {
             }
         }
         let text = text.trim();
-        if item.kind == AttentionKind::Ask && option.is_none() && text.is_empty() {
-            return Err(Error::Invalid("an ask needs an option or some text".into()));
+        if !item.seen && option.is_none() && text.is_empty() {
+            return Err(Error::Invalid("this ask needs an option or some text".into()));
         }
         item.answer = Some(Answer { option: option.map(String::from), text: text.into(), by: by.into(), at_ms: now_ms() });
-        let args = serde_json::json!({"id": id, "kind": item.kind, "title": item.title, "option": option, "text": text, "group": item.group});
+        let args = serde_json::json!({"id": id, "seen": item.seen, "title": item.title, "option": option, "text": text, "group": item.group});
         self.commit(name, EventKind::Answer, by, None, Some(args), Vec::new(), previous_entry)
     }
 
     /// The agent takes an item back, for example because it no longer applies.
-    pub fn withdraw(&mut self, name: &str, id: &str, by: &str) -> Result<Event, Error> {
+    pub fn unask(&mut self, name: &str, id: &str, by: &str) -> Result<Event, Error> {
         let previous_entry = self.jellies.get(name).cloned();
         let entry = self.entry(name)?;
-        let item = entry.jelly.attention.iter_mut().find(|a| a.id == id).ok_or_else(|| Error::Invalid(format!("{name} has no attention item {id}")))?;
-        item.withdrawn = Some(Stamp { by: by.into(), at_ms: now_ms() });
-        self.commit(name, EventKind::Withdraw, by, None, Some(Value::String(id.into())), Vec::new(), previous_entry)
+        let item = entry.jelly.asks.iter_mut().find(|a| a.id == id).ok_or_else(|| Error::Invalid(format!("{name} has no ask {id}")))?;
+        item.unasked = Some(Stamp { by: by.into(), at_ms: now_ms() });
+        self.commit(name, EventKind::Unask, by, None, Some(Value::String(id.into())), Vec::new(), previous_entry)
+    }
+
+    /// The person is done for now and hands the turn back. The event carries
+    /// how many things they did since the last send.
+    pub fn send(&mut self, name: &str, by: &str) -> Result<Event, Error> {
+        let previous_entry = self.jellies.get(name).cloned();
+        let unsent = self.entry(name)?.jelly.unsent;
+        self.commit(name, EventKind::Send, by, None, Some(unsent.into()), Vec::new(), previous_entry)
     }
 
     /// `Some("rebuilding the header")` while an agent works on the jelly, `None` when done.
@@ -991,10 +1279,10 @@ impl Store {
         self.commit(name, EventKind::Working, by, None, what.map(|w| Value::String(w.into())), Vec::new(), previous_entry)
     }
 
-    pub fn pin(&mut self, name: &str, pinned: bool, by: &str) -> Result<Event, Error> {
+    pub fn keep(&mut self, name: &str, kept: bool, by: &str) -> Result<Event, Error> {
         let previous_entry = self.jellies.get(name).cloned();
-        self.entry(name)?.jelly.pinned = pinned;
-        self.commit(name, EventKind::Pin, by, None, Some(Value::Bool(pinned)), Vec::new(), previous_entry)
+        self.entry(name)?.jelly.kept = kept;
+        self.commit(name, EventKind::Keep, by, None, Some(Value::Bool(kept)), Vec::new(), previous_entry)
     }
 
     pub fn remove(&mut self, name: &str, by: &str) -> Result<Event, Error> {
@@ -1007,11 +1295,82 @@ impl Store {
         Ok(ev)
     }
 
-    fn entry(&mut self, name: &str) -> Result<&mut Entry, Error> {
-        self.jellies.get_mut(name).ok_or_else(|| Error::NotFound(name.into()))
+    /// Records a change the hosted copy of a shared jelly made (`share.rs`): the
+    /// event as it happened there, with its version, and with `doc` the jelly's
+    /// parts as they are after it. A change mirrored without `doc` (one of several
+    /// caught up at once) moves the version only, so versions before it cannot be
+    /// rebuilt for `look --compare`.
+    pub fn mirror(&mut self, name: &str, ev: &Mirrored, doc: Option<&MirroredDoc>) -> Result<Event, Error> {
+        let previous_entry = self.jellies.get(name).cloned();
+        let entry = self.entry(name)?;
+        let was = entry.jelly.version;
+        let (step, changed) = doc.map(|d| take(&mut entry.jelly, d)).unwrap_or_else(|| (Step::before(&entry.jelly), Vec::new()));
+        let j = &mut entry.jelly;
+        if ev.kind == EventKind::Shape {
+            j.shaped_by = Some(ev.by.clone());
+        }
+        j.version = ev.version;
+        j.view_rev = ev.view_rev;
+        // An undo step is honest only for one change, made on the jelly as this
+        // home last had it in full: one version on, with the jelly after it,
+        // and no change before it mirrored without one.
+        let honest = doc.is_some() && ev.version == was + 1 && entry.history_from <= was;
+        if honest {
+            push_step(entry, step);
+        } else if ev.version != was {
+            forget_history(entry, ev.version + u64::from(doc.is_none()));
+        }
+        self.source = ev.source.clone();
+        self.quiet = ev.quiet;
+        self.at_ms = Some(ev.at_ms);
+        // A relay from before events carried the count may still send it with the jelly.
+        self.unsent = ev.unsent.or(doc.and_then(|d| d.unsent));
+        self.record(name, ev.kind, &ev.by, ev.verb.clone(), ev.args.clone(), changed, previous_entry)
     }
 
-    /// Bumps the version, saves the jelly, logs the event and returns it with state attached.
+    /// Takes a shared jelly as its relay has it, when this home cannot follow
+    /// the changes there one by one: `missed` of them are gone from the relay
+    /// (it keeps a week of them), or, with none missed, this home was behind
+    /// its own share record (restored from a backup). One `missed` event, by
+    /// `relay`, tells the agent; it does not end `hear --wait`.
+    pub fn caught_up(&mut self, name: &str, missed: u64, doc: &MirroredDoc) -> Result<Event, Error> {
+        let previous_entry = self.jellies.get(name).cloned();
+        let entry = self.entry(name)?;
+        let (_, changed) = take(&mut entry.jelly, doc);
+        let j = &mut entry.jelly;
+        j.version = doc.version.unwrap_or(j.version);
+        j.view_rev = doc.view_rev.unwrap_or(j.view_rev);
+        let version = j.version;
+        // The jelly is now all of it at `version`: that one can be rebuilt, none before.
+        entry.steps.clear();
+        entry.history_from = version;
+        self.unsent = doc.unsent;
+        self.record(name, EventKind::Missed, "relay", None, Some(serde_json::json!({"missed": missed})), changed, previous_entry)
+    }
+
+    /// Whether `doc`, the whole jelly as a relay sends it, differs from what
+    /// this home has: changes this home lost, such as to a restored backup.
+    /// The version stands for the state, whose numbers the relay can write
+    /// another way (`1` for `1.0`), and anchors are left out for the same
+    /// reason: they never change once made.
+    pub fn behind(&self, name: &str, doc: &MirroredDoc) -> bool {
+        let comment = |c: &Comment| Comment { anchor: Value::Null, ..c.clone() };
+        let ask = |a: &Ask| Ask { anchor: Value::Null, ..a.clone() };
+        self.get(name).is_ok_and(|j| doc.version.is_some_and(|v| v != j.version) || doc.view_rev.is_some_and(|v| v != j.view_rev)
+            || doc.about.as_ref().is_some_and(|a| *a != j.about) || doc.unsent.is_some_and(|u| u != j.unsent)
+            || doc.comments.as_ref().is_some_and(|c| !c.iter().map(comment).eq(j.comments.iter().map(comment)))
+            || doc.asks.as_ref().is_some_and(|a| !a.iter().map(ask).eq(j.asks.iter().map(ask))))
+    }
+
+    fn entry(&mut self, name: &str) -> Result<&mut Entry, Error> {
+        if !self.jellies.contains_key(name) {
+            return Err(self.missing(name));
+        }
+        Ok(self.jellies.get_mut(name).expect("checked above"))
+    }
+
+    /// Bumps the version if the view, verbs or state changed, saves the jelly,
+    /// logs the event and returns it with state attached.
     #[allow(clippy::too_many_arguments)]
     fn commit(
         &mut self,
@@ -1024,11 +1383,41 @@ impl Store {
         previous: Option<Entry>,
     ) -> Result<Event, Error> {
         let entry = self.jellies.get_mut(name).expect("caller checked");
-        if kind != EventKind::New {
+        let shaped = previous.as_ref().is_some_and(|p| p.jelly.view_rev != entry.jelly.view_rev);
+        if matches!(kind, EventKind::Do | EventKind::Set | EventKind::Undo) || (kind == EventKind::Shape && shaped) {
             entry.jelly.version += 1;
         }
-        entry.jelly.updated_ms = now_ms();
-        if kind != EventKind::Archive {
+        self.record(name, kind, by, verb, args, changed, previous)
+    }
+
+    /// Saves the jelly as it is, logs the event and returns it with state attached.
+    #[allow(clippy::too_many_arguments)]
+    fn record(
+        &mut self,
+        name: &str,
+        kind: EventKind,
+        by: &str,
+        verb: Option<String>,
+        args: Option<Value>,
+        changed: Vec<String>,
+        previous: Option<Entry>,
+    ) -> Result<Event, Error> {
+        let quiet = std::mem::take(&mut self.quiet);
+        let entry = self.jellies.get_mut(name).expect("caller checked");
+        // A feed keeps data fresh; it does not count as someone using the jelly,
+        // so a fed jelly nobody opens still goes quiet and is archived.
+        let fed = by == FEED;
+        if !fed {
+            entry.jelly.updated_ms = now_ms();
+        }
+        // A shared jelly's relay keeps its count; anywhere else it is counted here.
+        match self.unsent.take() {
+            Some(n) => entry.jelly.unsent = n,
+            None if kind == EventKind::Send => entry.jelly.unsent = 0,
+            None if counts_toward_send(kind, by, quiet) => entry.jelly.unsent += 1,
+            None => {}
+        }
+        if kind != EventKind::Archive && !fed {
             entry.jelly.archived = false;
         }
         let bytes = serde_json::to_vec(entry).expect("a jelly serializes");
@@ -1038,6 +1427,7 @@ impl Store {
             return Err(Error::Invalid(format!("could not save {name}: {error}")));
         }
         let mut ev = self.event(&jelly, kind, by, verb, args, changed);
+        ev.quiet = quiet;
         if let Err(error) = self.log(&ev) {
             let bytes = previous.as_ref().map(|entry| serde_json::to_vec(entry).expect("a jelly serializes"));
             self.restore_entry(name, previous);
@@ -1049,6 +1439,7 @@ impl Store {
             return Err(error);
         }
         ev.state = Some(jelly.state);
+        ev.unsent = Some(jelly.unsent);
         Ok(ev)
     }
 
@@ -1063,7 +1454,7 @@ impl Store {
         self.seq += 1;
         Event {
             seq: self.seq,
-            at_ms: now_ms(),
+            at_ms: self.at_ms.take().unwrap_or_else(now_ms),
             jelly: j.name.clone(),
             kind,
             by: by.into(),
@@ -1071,9 +1462,11 @@ impl Store {
             args,
             changed,
             source: self.source.take(),
+            quiet: false,
             version: j.version,
             view_rev: j.view_rev,
             state: None,
+            unsent: None,
         }
     }
 
@@ -1081,13 +1474,15 @@ impl Store {
         let append = || -> std::io::Result<(u64, usize)> {
             // Opened for write, not append: Windows denies `set_len` on an append-only handle,
             // and that is how a failed append is rolled back below.
-            let mut file = fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(self.events_path())?;
+            // Recreating a log this store has read or written would hide its unread history.
+            let mut file = fs::OpenOptions::new().create(self.recent.is_empty()).truncate(false).read(true).write(true).open(self.events_path())
+                .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { missing_history() } else { e })?;
             let len = file.metadata()?.len();
             if len > 0 {
                 file.seek(SeekFrom::End(-1))?;
                 let mut last = [0];
                 file.read_exact(&mut last)?;
-                if last != [b'\n'] {
+                if last != *b"\n" {
                     return Err(std::io::Error::other("incomplete event history; repair events.jsonl before retrying"));
                 }
             }
@@ -1107,7 +1502,6 @@ impl Store {
             Ok((len, line.len()))
         };
         let (offset, length) = append().map_err(|e| Error::Invalid(format!("could not record event for {}: {e}", ev.jelly)))?;
-        self.timestamps.insert((ev.at_ms, ev.seq), (offset, length));
         self.recent.entry(ev.jelly.clone()).or_default().push(ev.clone());
         if offset + length as u64 > LOG_LIMIT {
             if let Err(e) = self.trim_events(LOG_KEEP, PERSON_CARRY) {
@@ -1121,45 +1515,22 @@ impl Store {
         self.seq
     }
 
+    pub fn trims(&self) -> u64 {
+        self.trims
+    }
+
     pub(crate) fn trim_events(&mut self, keep: usize, carry: usize) -> std::io::Result<()> {
         trim_log(&self.events_path(), keep, carry)?;
-        let (_, recent, timestamps) = read_event_history(&self.events_path())?;
-        self.recent = recent;
-        self.timestamps = timestamps;
+        self.trims += 1;
+        self.recent = read_event_history(&self.events_path())?.1;
         Ok(())
     }
 
     /// Last retained change and the person's last eight events, oldest first.
     /// Built during startup validation and maintained on append and trim so a
-    /// see never searches through unrelated history.
+    /// look never searches through unrelated history.
     pub fn recent_events(&self, name: &str) -> (Option<Event>, Vec<Event>) {
         self.recent.get(name).map(|r| (r.last.clone(), r.person.clone())).unwrap_or_default()
-    }
-
-    /// Timestamp order can differ from append order after a clock step. Index byte
-    /// ranges so time windows read only matching records, then restore seq order.
-    pub fn events_since(&self, since: u64) -> std::io::Result<Vec<Event>> {
-        let mut file = match fs::File::open(self.events_path()) {
-            Ok(file) => file,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound && self.timestamps.is_empty() => return Ok(Vec::new()),
-            Err(e) => return Err(e),
-        };
-        if !file.metadata()?.is_file() {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "event log is not a file"));
-        }
-        let mut events = Vec::new();
-        for (&(at_ms, seq), &(offset, length)) in self.timestamps.range((std::ops::Bound::Excluded((since, u64::MAX)), std::ops::Bound::Unbounded)) {
-            file.seek(SeekFrom::Start(offset))?;
-            let mut bytes = vec![0; length];
-            file.read_exact(&mut bytes)?;
-            let event: Event = serde_json::from_slice(&bytes)?;
-            if !bytes.ends_with(b"\n") || (event.at_ms, event.seq) != (at_ms, seq) {
-                return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "event log no longer matches its timestamp index"));
-            }
-            events.push(event);
-        }
-        events.sort_unstable_by_key(|e| e.seq);
-        Ok(events)
     }
 
     pub fn events_path(&self) -> PathBuf {
@@ -1167,11 +1538,13 @@ impl Store {
     }
 
     /// Hands the lines of `events.jsonl` to `visit`, newest first, until it
-    /// returns false or fails. Reads only as far back as `visit` asks for.
+    /// returns false or fails. Reads only as far back as `visit` asks for. A
+    /// missing log is empty only while the store has read or written no event.
     pub fn events_back(&self, mut visit: impl FnMut(&str) -> std::io::Result<bool>) -> std::io::Result<()> {
         let mut file = match fs::File::open(self.events_path()) {
             Ok(f) => f,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && self.recent.is_empty() => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(missing_history()),
             Err(e) => return Err(e),
         };
         // The start of a line whose beginning is in an earlier chunk.
@@ -1201,45 +1574,62 @@ impl Store {
         Ok(())
     }
 
+    /// A cursor only spares its reader a replay of the last hour, so an entry
+    /// that does not parse, or a file that is not a JSON list, is dropped: that
+    /// reader is new on its next read. Only a file that cannot be read fails.
     fn inbox_cursors(&self) -> std::io::Result<Vec<InboxCursor>> {
-        match fs::read(self.dir.join("inbox-readers.json")) {
-            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-            Err(e) => Err(e),
-        }
+        let bytes = match fs::read(self.dir.join("inbox-readers.json")) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(e),
+        };
+        // Parsing entry by entry through `Value` takes twice as long, so only when one fails.
+        Ok(serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+            let entries: Vec<Value> = serde_json::from_slice(&bytes).unwrap_or_default();
+            entries.into_iter().filter_map(|entry| serde_json::from_value(entry).ok()).collect()
+        }))
     }
 
-    pub fn read_inbox(&self, project: &str, reader: &InboxReader) -> Result<InboxBatch, Error> {
-        self.read_inbox_at(project, reader, now_ms())
+    /// Writes the readers, without those idle for `READER_IDLE_MS`. A reader
+    /// that is only behind the log keeps its position.
+    fn write_cursors(&self, mut cursors: Vec<InboxCursor>, now: u64) -> std::io::Result<()> {
+        cursors.retain(|c| now.saturating_sub(c.read_ms) < READER_IDLE_MS);
+        write_atomic(&self.dir.join("inbox-readers.json"), &serde_json::to_vec(&cursors)?)
     }
 
-    fn read_inbox_at(&self, project: &str, reader: &InboxReader, at_ms: u64) -> Result<InboxBatch, Error> {
+    pub fn read_inbox(&self, req: &InboxRequest) -> Result<InboxBatch, Error> {
+        self.read_inbox_at(req, now_ms())
+    }
+
+    fn read_inbox_at(&self, req: &InboxRequest, at_ms: u64) -> Result<InboxBatch, Error> {
+        let InboxRequest { project, reader, mine } = req;
+        let wanted = |event: &Event| event.is_inbox_item(project)
+            && mine.as_ref().is_none_or(|m| self.jellies.get(&event.jelly).is_some_and(|e| e.jelly.owner() == m));
         let read = || -> std::io::Result<InboxBatch> {
             let mut cursors = self.inbox_cursors()?;
-            let existing = cursors.iter().find(|c| c.project == project && &c.reader == reader);
-            let initial = InboxPosition::Recent { since_ms: at_ms.saturating_sub(3_600_000) };
-            let position = existing.map_or(&initial, |c| &c.position);
-            let mut through = match position { InboxPosition::After { seq } => *seq, InboxPosition::Recent { .. } => self.seq };
-            let events = match position {
-                InboxPosition::Recent { since_ms } => self.events_since(*since_ms)?.into_iter()
-                    .filter(|event| event.is_inbox_item(project)).map(InboxItem::from).collect(),
-                InboxPosition::After { seq } => {
-                    let mut events = Vec::new();
-                    self.events_back(|line| {
-                        let event: Event = serde_json::from_str(line)?;
-                        through = through.max(event.seq);
-                        if event.seq <= *seq { return Ok(false); }
-                        if event.is_inbox_item(project) { events.push(event.into()); }
-                        Ok(true)
-                    })?;
-                    events.reverse();
-                    events
-                }
-            };
+            let existing = cursors.iter().find(|c| c.matches(req)).map(|c| c.seq);
+            // A new reader starts at the oldest event stamped within the last hour,
+            // not counting stamps from the future. Stamps are not in log order (a
+            // change mirrored from a share keeps the relay's time), so it reads the
+            // whole log, which a trim keeps small.
+            let hour_ago = at_ms.saturating_sub(3_600_000);
+            let mut oldest_recent = None;
+            let mut through = existing.unwrap_or(self.seq);
+            let mut events = Vec::new();
+            self.events_back(|line| {
+                let event: Event = serde_json::from_str(line)?;
+                through = through.max(event.seq);
+                if existing.is_some_and(|seq| event.seq <= seq) { return Ok(false); }
+                if (hour_ago + 1..=at_ms).contains(&event.at_ms) { oldest_recent = Some(event.seq); }
+                if wanted(&event) { events.push(event); }
+                Ok(true)
+            })?;
+            let start = existing.unwrap_or(oldest_recent.map_or(through, |seq| seq - 1));
+            let events = events.into_iter().rev().filter(|e| e.seq > start).map(InboxItem::from).collect();
             if existing.is_none() {
-                // Fix the initial window so an unacknowledged response can be retried even an hour later.
-                cursors.push(InboxCursor { project: project.into(), reader: reader.clone(), position: initial });
-                write_atomic(&self.dir.join("inbox-readers.json"), &serde_json::to_vec(&cursors)?)?;
+                // Fix the start so an unacknowledged response can be retried even an hour later.
+                cursors.push(InboxCursor { project: project.clone(), reader: reader.clone(), mine: mine.clone(), seq: start, read_ms: at_ms });
+                self.write_cursors(cursors, at_ms)?;
             }
             Ok(InboxBatch { events, through })
         };
@@ -1249,17 +1639,15 @@ impl Store {
     pub fn commit_inbox(&mut self, req: InboxCommit) -> Result<(), Error> {
         let commit = || -> std::io::Result<()> {
             let mut cursors = self.inbox_cursors()?;
-            let InboxRequest { project, reader } = req.inbox;
-            if let Some(cursor) = cursors.iter_mut().find(|c| c.project == project && c.reader == reader) {
-                let seq = match cursor.position {
-                    InboxPosition::After { seq } => seq.max(req.through),
-                    InboxPosition::Recent { .. } => req.through,
-                };
-                cursor.position = InboxPosition::After { seq };
+            let now = now_ms();
+            if let Some(cursor) = cursors.iter_mut().find(|c| c.matches(&req.inbox)) {
+                cursor.seq = cursor.seq.max(req.through);
+                cursor.read_ms = now;
             } else {
-                cursors.push(InboxCursor { project, reader, position: InboxPosition::After { seq: req.through } });
+                let InboxRequest { project, reader, mine } = req.inbox;
+                cursors.push(InboxCursor { project, reader, mine, seq: req.through, read_ms: now });
             }
-            write_atomic(&self.dir.join("inbox-readers.json"), &serde_json::to_vec(&cursors)?)
+            self.write_cursors(cursors, now)
         };
         commit().map_err(|e| Error::Invalid(format!("could not commit inbox progress: {e}")))
     }
@@ -1280,7 +1668,35 @@ fn push_step(entry: &mut Entry, step: Step) {
         total -= steps[drop].budget_bytes();
         drop += 1;
     }
+    if drop > 0 {
+        entry.history_from = entry.history_from.max(steps[drop - 1].version + 1);
+    }
     steps.drain(..drop);
+}
+
+/// After changes no step can undo: undo has nothing left, and versions before
+/// `from` cannot be rebuilt.
+fn forget_history(entry: &mut Entry, from: u64) {
+    entry.steps.clear();
+    entry.history_from = entry.history_from.max(from);
+}
+
+/// Puts the parts of a mirrored jelly in place, returning the step back and the pointers that changed.
+fn take(j: &mut Jelly, doc: &MirroredDoc) -> (Step, Vec<String>) {
+    let mut step = Step::before(j);
+    let mut changed = Vec::new();
+    if let Some(state) = &doc.state {
+        diff(&j.state, state, &mut String::new(), &mut changed);
+        step.state = state_step(state, &j.state);
+        j.state = state.clone();
+    }
+    let replaced = |old: &mut String, new: &Option<String>| new.as_ref().filter(|n| *n != old).map(|n| std::mem::replace(old, n.clone()));
+    step.view = replaced(&mut j.view, &doc.view);
+    step.verbs = replaced(&mut j.verbs, &doc.verbs);
+    if let Some(a) = &doc.about { j.about = a.clone(); }
+    if let Some(c) = &doc.comments { j.comments = c.clone(); }
+    if let Some(a) = &doc.asks { j.asks = a.clone(); }
+    (step, changed)
 }
 
 fn undo_budget(state: &Value) -> usize {
@@ -1344,12 +1760,13 @@ fn trim_log(path: &Path, keep: usize, carry: usize) -> std::io::Result<()> {
         _ => text[from - 1..].iter().position(|&b| b == b'\n').map(|i| from + i).filter(|&i| i < body.len())
             .unwrap_or_else(|| body.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1)),
     };
-    let needle = format!("\"by\":\"{PERSON}\"");
+    // Matches `person` and `person:<name>`; parsing the line decides.
+    let needle = format!("\"by\":\"{PERSON}");
     let mut carried = Vec::new();
     let mut room = carry;
     for line in text[..split].split(|&b| b == b'\n').rev() {
         let theirs = line.windows(needle.len()).any(|w| w == needle.as_bytes())
-            && serde_json::from_slice::<Event>(line).is_ok_and(|e| e.by == PERSON);
+            && serde_json::from_slice::<Event>(line).is_ok_and(|e| is_person(&e.by));
         if theirs {
             if line.len() + 1 > room {
                 break;
@@ -1377,7 +1794,7 @@ fn set_at(root: &mut Value, pointer: &str, value: Option<Value>) -> Result<(), S
         *root = value.unwrap_or_else(|| Value::Object(Default::default()));
         return Ok(());
     }
-    let (parent, last) = pointer.rsplit_once('/').ok_or_else(|| format!("{pointer:?} is not a JSON pointer; start it with /"))?;
+    let (parent, last) = pointer.rsplit_once('/').filter(|_| pointer.starts_with('/')).ok_or_else(|| format!("{pointer:?} is not a JSON pointer; start it with /"))?;
     let key = last.replace("~1", "/").replace("~0", "~");
     match root.pointer_mut(parent).ok_or_else(|| format!("nothing at {}", if parent.is_empty() { "/" } else { parent }))? {
         Value::Object(m) => match value {
@@ -1385,7 +1802,11 @@ fn set_at(root: &mut Value, pointer: &str, value: Option<Value>) -> Result<(), S
             None => { m.remove(&key).ok_or_else(|| format!("nothing at {pointer}"))?; }
         },
         Value::Array(a) => {
-            let i = if key == "-" { a.len() } else { key.parse::<usize>().map_err(|_| format!("{key:?} is not an array index"))? };
+            // An index as RFC 6901 writes it, as `pointer_mut` reads the ones before it: no sign, no leading zero.
+            // One too big for a usize is still an index, past any array's end.
+            let index = (key == "0" || (!key.is_empty() && !key.starts_with('0') && key.bytes().all(|b| b.is_ascii_digit())))
+                .then(|| key.parse::<usize>().unwrap_or(usize::MAX));
+            let i = if key == "-" { a.len() } else { index.ok_or_else(|| format!("{key:?} is not an array index"))? };
             match value {
                 Some(v) if i < a.len() => a[i] = v,
                 Some(v) if i == a.len() => a.push(v),
@@ -1398,17 +1819,13 @@ fn set_at(root: &mut Value, pointer: &str, value: Option<Value>) -> Result<(), S
     Ok(())
 }
 
-/// Names become file names and URL segments.
-/// Builds an attention item from an agent's spec, checking it.
-fn attention_from(spec: &Value, id: String, by: &str) -> Result<Attention, Error> {
-    let kind = match spec["kind"].as_str().unwrap_or("ask") {
-        "ask" => AttentionKind::Ask,
-        "look" => AttentionKind::Look,
-        k => return Err(Error::Invalid(format!("attention kind must be ask or look, not {k:?}"))),
-    };
+/// Builds an ask from an agent's spec, checking it. `Store::put_ask`, or the
+/// relay of a shared jelly, numbers it.
+pub fn ask_item(spec: &Value, by: &str) -> Result<Ask, Error> {
+    let seen = spec["seen"].as_bool().unwrap_or(false);
     let title = spec["title"].as_str().unwrap_or("").trim().to_string();
     if title.is_empty() {
-        return Err(Error::Invalid("attention needs a title: what you want from the person".into()));
+        return Err(Error::Invalid("an ask needs a title: what you want from the person".into()));
     }
     let options: Vec<AskOption> = serde_json::from_value(spec.get("options").cloned().unwrap_or(Value::Array(vec![])))
         .map_err(|e| Error::Invalid(format!("{title:?}: options: {e}")))?;
@@ -1421,18 +1838,28 @@ fn attention_from(spec: &Value, id: String, by: &str) -> Result<Attention, Error
             return Err(Error::Invalid(format!("{title:?}: option id {:?} appears twice", o.id)));
         }
     }
+    if seen && !options.is_empty() {
+        return Err(Error::Invalid(format!("{title:?}: a seen ask has no options; the person answers \"seen\" or with words")));
+    }
     let recommend = spec["recommend"].as_str().map(String::from);
     if let Some(r) = &recommend {
         if !ids.contains(r.as_str()) {
             return Err(Error::Invalid(format!("{title:?}: recommend {r:?} is not one of the options")));
         }
+        // A recommendation is only useful against alternatives, and only with a reason.
+        if options.len() < 2 {
+            return Err(Error::Invalid(format!("{title:?}: a recommendation needs at least two options to choose between; three or more is better")));
+        }
+        if spec["why"].as_str().is_none_or(|w| w.trim().is_empty()) {
+            return Err(Error::Invalid(format!("{title:?}: say why you recommend {r:?} (--why, or \"why\" in a spec)")));
+        }
     }
     let text = |k: &str| spec[k].as_str().unwrap_or("").to_string();
-    Ok(Attention {
-        id,
-        kind,
+    Ok(Ask {
+        id: String::new(),
+        seen,
         title,
-        context: if spec.get("context").is_some_and(|c| c.is_string()) { text("context") } else { text("detail") },
+        context: text("context"),
         anchor: spec.get("anchor").cloned().unwrap_or(Value::Null),
         options,
         recommend,
@@ -1441,12 +1868,12 @@ fn attention_from(spec: &Value, id: String, by: &str) -> Result<Attention, Error
         by: by.into(),
         at_ms: now_ms(),
         answer: None,
-        withdrawn: None,
+        unasked: None,
     })
 }
 
 /// `name` or `project:name`, each part 1-64 of a-z, 0-9, - and _.
-fn valid_name(name: &str) -> Result<(), Error> {
+pub(crate) fn valid_name(name: &str) -> Result<(), Error> {
     let part = |p: &str| !p.is_empty() && p.len() <= 64 && p.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_');
     let ok = match name.split_once(':') {
         Some((project, rest)) => part(project) && part(rest),
@@ -1482,6 +1909,21 @@ impl Jelly {
     pub fn project(&self) -> &str {
         self.name.split_once(':').map_or("", |(p, _)| p)
     }
+
+    /// When `Store::sweep` archives this jelly, given how long one may stay
+    /// quiet: `idle_ms` after its last change. None while it is kept, already
+    /// archived, or still waits on someone (an open ask or an open comment).
+    pub fn archives_ms(&self, idle_ms: u64) -> Option<u64> {
+        let stays = self.kept || self.archived || self.name == PAGE
+            || self.comments.iter().any(|c| !c.resolved) || self.asks.iter().any(|a| a.is_open());
+        (!stays).then(|| self.updated_ms.saturating_add(idle_ms))
+    }
+
+    /// The agent whose jelly this is: whoever last shaped it, else its maker.
+    /// `--mine` keeps what happened on jellies whose owner is the reader's `--as` name.
+    pub fn owner(&self) -> &str {
+        self.shaped_by.as_deref().unwrap_or(&self.made_by)
+    }
 }
 
 /// Collects the JSON pointers (RFC 6901) where `a` and `b` differ.
@@ -1513,6 +1955,10 @@ pub fn diff(a: &Value, b: &Value, path: &mut String, out: &mut Vec<String>) {
     }
 }
 
+fn missing_history() -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::NotFound, "events.jsonl is missing history this daemon recorded; restore it before retrying")
+}
+
 fn read_optional(path: &Path) -> std::io::Result<String> {
     match fs::read_to_string(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
@@ -1520,7 +1966,8 @@ fn read_optional(path: &Path) -> std::io::Result<String> {
     }
 }
 
-fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+/// Writes a `.json` file beside itself and renames it over the old one.
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension("json.tmp");
     fs::write(&tmp, bytes)?;
     fs::rename(tmp, path)
@@ -1543,14 +1990,31 @@ mod tests {
         (dir, s)
     }
 
+    /// Agents write objects in an order that means something (Mon to Fri) and
+    /// read them back expecting it. Keys keep their order through create, a
+    /// verb, undo and a reopen of the store.
+    #[test]
+    fn state_keeps_key_order() {
+        let (dir, mut s) = store();
+        let verbs = "const verbs = { add(state, { day }) { state.week[day] = 'soup'; } };";
+        s.make("j", "".into(), verbs.into(), json!({"week": {"Mon": "pasta", "Tue": "fish", "Wed": "curry"}}), "agent", false, "", "").unwrap();
+        s.do_verb("j", "add", json!({"day": "Thu"}), "agent").unwrap();
+        s.do_verb("j", "add", json!({"day": "Fri"}), "agent").unwrap();
+        s.undo("j", "agent").unwrap();
+        let keys = |s: &Store| s.get("j").unwrap().state["week"].as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+        assert_eq!(keys(&s), ["Mon", "Tue", "Wed", "Thu"]);
+        drop(s);
+        assert_eq!(keys(&Store::open(dir.path()).unwrap()), ["Mon", "Tue", "Wed", "Thu"]);
+    }
+
     #[cfg(unix)]
     #[test]
     fn unreadable_saved_entries_can_commit_and_roll_back() {
         use std::os::unix::fs::PermissionsExt;
         let (_dir, mut s) = store();
-        s.create("j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
-        s.attend("j", json!({"title": "Which?"}), "agent").unwrap();
-        s.call("j", "label", json!({"id": "one", "value": "kept"}), "agent").unwrap();
+        s.make("j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
+        s.ask("j", json!({"title": "Which?"}), "agent").unwrap();
+        s.do_verb("j", "label", json!({"id": "one", "value": "kept"}), "agent").unwrap();
         let path = s.path("j");
         let before = fs::read(&path).unwrap();
         for operation in ["answer", "call", "undo"] {
@@ -1559,7 +2023,7 @@ mod tests {
             s.log_failure = Some((s.seq + 1, 10));
             let result = match operation {
                 "answer" => s.answer("j", "a1", None, "yes", "person"),
-                "call" => s.call("j", "label", json!({"id": "one", "value": "lost"}), "person"),
+                "call" => s.do_verb("j", "label", json!({"id": "one", "value": "lost"}), "person"),
                 "undo" => s.undo("j", "person"),
                 _ => unreachable!(),
             };
@@ -1571,7 +2035,7 @@ mod tests {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o200)).unwrap();
         let answer = s.answer("j", "a1", None, "yes", "person").unwrap();
         s.note("j", "later change", "agent").unwrap();
-        assert!(s.get("j").unwrap().attention[0].answer.is_some());
+        assert!(s.get("j").unwrap().asks[0].answer.is_some());
         let history = fs::read_to_string(s.events_path()).unwrap();
         let answers: Vec<Event> = history.lines().map(|line| serde_json::from_str::<Event>(line).unwrap())
             .filter(|event| event.kind == EventKind::Answer).collect();
@@ -1582,23 +2046,23 @@ mod tests {
     #[test]
     fn failed_log_preserves_compact_undo_and_event_indexes() {
         let (_dir, mut s) = store();
-        s.create("j", "original".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
-        s.call("j", "label", json!({"id": "one", "value": "kept"}), "person").unwrap();
+        s.make("j", "original".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
+        s.do_verb("j", "label", json!({"id": "one", "value": "kept"}), "person").unwrap();
         let before = fs::read(s.path("j")).unwrap();
-        let history = serde_json::to_value(s.events_since(0).unwrap()).unwrap();
+        let history = fs::read(s.events_path()).unwrap();
         let recent = serde_json::to_value(s.recent_events("j")).unwrap();
-        for operation in ["call", "reshape", "set", "undo"] {
+        for operation in ["call", "shape", "set", "undo"] {
             s.log_failure = Some((s.seq + 1, 10));
             let result = match operation {
-                "call" => s.call("j", "label", json!({"id": "one", "value": "lost"}), "person"),
-                "reshape" => s.reshape("j", Some("replacement".into()), Some("const verbs = {};".into()), None, "person"),
+                "call" => s.do_verb("j", "label", json!({"id": "one", "value": "lost"}), "person"),
+                "shape" => s.shape("j", Some("replacement".into()), Some("const verbs = {};".into()), None, "person"),
                 "set" => s.set_state("j", "", Some(json!({})), "person"),
                 "undo" => s.undo("j", "person"),
                 _ => unreachable!(),
             };
             assert!(result.unwrap_err().to_string().contains("could not record event"));
             assert_eq!(fs::read(s.path("j")).unwrap(), before);
-            assert_eq!(serde_json::to_value(s.events_since(0).unwrap()).unwrap(), history);
+            assert_eq!(fs::read(s.events_path()).unwrap(), history);
             assert_eq!(serde_json::to_value(s.recent_events("j")).unwrap(), recent);
         }
         s.log_failure = None;
@@ -1606,7 +2070,7 @@ mod tests {
         assert_eq!(undone.state, Some(json!({"labels": {}})));
         assert_eq!(s.get("j").unwrap().view, "original");
         assert_eq!(s.get("j").unwrap().verbs, VERBS);
-        let events = s.events_since(0).unwrap();
+        let events: Vec<Event> = fs::read_to_string(s.events_path()).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
         assert_eq!(events.len(), 3);
         assert_eq!(events.last().unwrap().seq, undone.seq);
         let (last, person) = s.recent_events("j");
@@ -1618,7 +2082,7 @@ mod tests {
     #[test]
     fn failed_log_restores_creation_replacement_move_and_assets() {
         let (dir, mut s) = store();
-        let created = s.create("j", "original".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
+        let created = s.make("j", "original".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
         fs::create_dir_all(s.asset_dir("j")).unwrap();
         fs::write(s.asset_dir("j").join("file.txt"), "kept").unwrap();
         let path = s.events_path();
@@ -1626,8 +2090,8 @@ mod tests {
         for operation in ["create", "replace", "move", "new_asset", "replace_asset"] {
             s.log_failure = Some((s.seq + 1, 10));
             let result = match operation {
-                "create" => s.create("new", "".into(), VERBS.into(), json!({}), "agent", false, "", ""),
-                "replace" => s.create("j", "replacement".into(), VERBS.into(), json!({}), "agent", true, "", ""),
+                "create" => s.make("new", "".into(), VERBS.into(), json!({}), "agent", false, "", ""),
+                "replace" => s.make("j", "replacement".into(), VERBS.into(), json!({}), "agent", true, "", ""),
                 "move" => s.set_project("j", "other", "agent"),
                 "new_asset" => s.put_asset("j", "new.txt", b"new", "agent"),
                 "replace_asset" => s.put_asset("j", "file.txt", b"replacement", "agent"),
@@ -1648,10 +2112,70 @@ mod tests {
         }
     }
 
+    fn req(project: &str, reader: &InboxReader) -> InboxRequest {
+        InboxRequest { project: project.into(), reader: reader.clone(), mine: None }
+    }
+
     fn consume_inbox(s: &mut Store, project: &str, reader: InboxReader) -> Result<Vec<Event>, Error> {
-        let batch = s.read_inbox(project, &reader)?;
-        s.commit_inbox(InboxCommit { inbox: InboxRequest { project: project.into(), reader }, through: batch.through })?;
+        consume(s, req(project, &reader))
+    }
+
+    fn consume(s: &mut Store, inbox: InboxRequest) -> Result<Vec<Event>, Error> {
+        let batch = s.read_inbox(&inbox)?;
+        s.commit_inbox(InboxCommit { inbox, through: batch.through })?;
         Ok(batch.events.into_iter().map(|item| item.event).collect())
+    }
+
+    #[test]
+    fn a_missing_log_is_not_recreated_past_unread_events() {
+        let (dir, mut s) = store();
+        s.make("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
+        let reader = InboxReader::Named { name: "r".into() };
+        consume_inbox(&mut s, "p", reader.clone()).unwrap();
+        let unread = s.do_verb("p:sample", "label", json!({"id": "a", "value": "x"}), PERSON).unwrap();
+        let cursors = dir.path().join("inbox-readers.json");
+        let saved = fs::read(&cursors).unwrap();
+        let aside = dir.path().join("aside.jsonl");
+        fs::rename(s.events_path(), &aside).unwrap();
+        assert!(s.do_verb("p:sample", "label", json!({"id": "b", "value": "y"}), PERSON).is_err());
+        assert!(!s.events_path().exists());
+        assert!(consume_inbox(&mut s, "p", reader.clone()).is_err());
+        assert_eq!(fs::read(&cursors).unwrap(), saved);
+        fs::rename(&aside, s.events_path()).unwrap();
+        let events = consume_inbox(&mut s, "p", reader.clone()).unwrap();
+        assert_eq!(events.iter().map(|e| e.seq).collect::<Vec<_>>(), [unread.seq]);
+        let next = s.do_verb("p:sample", "label", json!({"id": "c", "value": "z"}), PERSON).unwrap();
+        assert!(next.seq > unread.seq + 1);
+        assert_eq!(consume_inbox(&mut s, "p", reader.clone()).unwrap().iter().map(|e| e.seq).collect::<Vec<_>>(), [next.seq]);
+        assert!(consume_inbox(&mut s, "p", reader).unwrap().is_empty());
+    }
+
+    /// A restart without the log must not number new events at or below a
+    /// committed cursor, or the reader never hears them (#69).
+    #[test]
+    fn a_restart_without_the_log_numbers_events_past_committed_cursors() {
+        let (dir, mut s) = store();
+        s.make("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
+        let reader = InboxReader::Named { name: "r".into() };
+        consume_inbox(&mut s, "p", reader.clone()).unwrap();
+        let heard = s.do_verb("p:sample", "label", json!({"id": "a", "value": "x"}), PERSON).unwrap();
+        assert_eq!(consume_inbox(&mut s, "p", reader.clone()).unwrap().iter().map(|e| e.seq).collect::<Vec<_>>(), [heard.seq]);
+        fs::remove_file(s.events_path()).unwrap();
+        let mut s = Store::open(dir.path()).unwrap();
+        let next = s.do_verb("p:sample", "label", json!({"id": "b", "value": "y"}), PERSON).unwrap();
+        assert!(next.seq > heard.seq);
+        assert_eq!(consume_inbox(&mut s, "p", reader).unwrap().iter().map(|e| e.seq).collect::<Vec<_>>(), [next.seq]);
+    }
+
+    #[test]
+    fn a_fresh_home_creates_its_log_and_delivers() {
+        let (dir, mut s) = store();
+        assert!(!dir.path().join("events.jsonl").exists());
+        let reader = InboxReader::Named { name: "r".into() };
+        assert!(consume_inbox(&mut s, "p", reader.clone()).unwrap().is_empty());
+        s.make("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
+        let event = s.do_verb("p:sample", "label", json!({"id": "a", "value": "x"}), PERSON).unwrap();
+        assert_eq!(consume_inbox(&mut s, "p", reader).unwrap().iter().map(|e| e.seq).collect::<Vec<_>>(), [event.seq]);
     }
 
     #[test]
@@ -1667,7 +2191,7 @@ mod tests {
     #[test]
     fn inbox_startup_refuses_unterminated_event_log() {
         let (dir, mut s) = store();
-        s.create("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
+        s.make("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
         let reader = InboxReader::Named { name: "existing".into() };
         consume_inbox(&mut s, "p", reader).unwrap();
         let saved = fs::read(dir.path().join("inbox-readers.json")).unwrap();
@@ -1689,7 +2213,7 @@ mod tests {
     fn inbox_accepted_log_remains_readable_after_append_and_restart() {
         for ending in [None, Some("\n"), Some("\r\n")] {
             let (dir, mut s) = store();
-            s.create("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
+            s.make("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
             let log = fs::read_to_string(s.events_path()).unwrap();
             let log = ending.map_or_else(String::new, |ending| format!("{}{ending}", log.trim_end()));
             fs::write(s.events_path(), log).unwrap();
@@ -1698,7 +2222,7 @@ mod tests {
             for reader in &readers {
                 assert!(consume_inbox(&mut s, "p", reader.clone()).unwrap().is_empty());
             }
-            let event = s.call("p:sample", "label", json!({"id": "a", "value": "x"}), PERSON).unwrap();
+            let event = s.do_verb("p:sample", "label", json!({"id": "a", "value": "x"}), PERSON).unwrap();
             let mut s = Store::open(dir.path()).unwrap();
             for reader in &readers {
                 let events = consume_inbox(&mut s, "p", reader.clone()).unwrap();
@@ -1715,8 +2239,8 @@ mod tests {
     #[test]
     fn inbox_startup_validates_every_event_before_recovering_sequence() {
         let (dir, mut s) = store();
-        s.create("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
-        let mut event = s.call("p:sample", "label", json!({"id": "a", "value": "x"}), PERSON).unwrap();
+        s.make("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
+        let mut event = s.do_verb("p:sample", "label", json!({"id": "a", "value": "x"}), PERSON).unwrap();
         event.state = None;
         let reader = InboxReader::Named { name: "existing".into() };
         consume_inbox(&mut s, "p", reader.clone()).unwrap();
@@ -1738,7 +2262,7 @@ mod tests {
             damaged.push(record.to_string());
         }
         let mut unknown_kind = valid.clone();
-        unknown_kind["kind"] = json!("unknown");
+        unknown_kind["kind"] = json!("frobnicate");
         damaged.push(unknown_kind.to_string());
         for record in damaged {
             fs::write(s.events_path(), format!("{valid}\n{record}\n")).unwrap();
@@ -1751,7 +2275,7 @@ mod tests {
         older.seq -= 1;
         fs::write(s.events_path(), format!("{valid}\n{}\n", serde_json::to_string(&older).unwrap())).unwrap();
         let mut s = Store::open(dir.path()).unwrap();
-        let next = s.call("p:sample", "label", json!({"id": "b", "value": "y"}), PERSON).unwrap();
+        let next = s.do_verb("p:sample", "label", json!({"id": "b", "value": "y"}), PERSON).unwrap();
         assert_eq!(next.seq, event.seq + 1);
         assert_eq!(consume_inbox(&mut s, "p", reader).unwrap()[0].seq, next.seq);
     }
@@ -1759,8 +2283,8 @@ mod tests {
     #[test]
     fn inbox_positions_preserve_filters_and_initial_window() {
         let (dir, mut s) = store();
-        s.create("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
-        let mut event = s.call("p:sample", "label", json!({"id": "a", "value": "x"}), PERSON).unwrap();
+        s.make("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
+        let mut event = s.do_verb("p:sample", "label", json!({"id": "a", "value": "x"}), PERSON).unwrap();
         let reader = InboxReader::Named { name: "a".into() };
         let mut events = Vec::new();
         let mut push = |e: &Event| events.push(serde_json::to_string(e).unwrap());
@@ -1785,7 +2309,7 @@ mod tests {
         push(&event);
         event.seq = 7;
         event.jelly = "other:sample".into();
-        event.kind = EventKind::Call;
+        event.kind = EventKind::Do;
         push(&event);
         fs::write(s.events_path(), events.join("\n") + "\n").unwrap();
         let mut s = Store::open(dir.path()).unwrap();
@@ -1795,7 +2319,7 @@ mod tests {
         assert_eq!(consume_inbox(&mut s, "other", reader.clone()).unwrap().len(), 1);
         assert!(consume_inbox(&mut s, "missing", reader.clone()).unwrap().is_empty());
         let records: Vec<InboxCursor> = serde_json::from_slice(&fs::read(dir.path().join("inbox-readers.json")).unwrap()).unwrap();
-        assert!(records.iter().all(|c| matches!(c.position, InboxPosition::After { seq: 7 })));
+        assert!(records.iter().all(|c| c.seq == 7));
         event.seq = 8;
         event.jelly = "p:sample".into();
         event.at_ms = 1;
@@ -1807,26 +2331,18 @@ mod tests {
     }
 
     #[test]
-    fn inbox_without_history_needs_no_event_log() {
-        let (_dir, s) = store();
-        assert!(!s.events_path().exists());
-        assert!(s.events_since(0).unwrap().is_empty());
-        let reader = InboxReader::Named { name: "new".into() };
-        let batch = s.read_inbox("p", &reader).unwrap();
-        assert!(batch.events.is_empty());
-        assert_eq!(batch.through, 0);
-    }
-
-    #[test]
     fn inbox_initial_window_stays_fixed_until_commit() {
         let (dir, mut s) = store();
-        s.create("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
-        let mut event = s.call("p:sample", "label", json!({"id": "a", "value": "x"}), PERSON).unwrap();
+        s.make("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
+        let mut event = s.do_verb("p:sample", "label", json!({"id": "a", "value": "x"}), PERSON).unwrap();
         event.state = None;
         let reader = InboxReader::Named { name: "retry".into() };
         let first_read_at = 7_200_000;
         let mut events = Vec::new();
-        for (seq, at_ms) in [(1, first_read_at - 3_600_001), (2, first_read_at), (3, first_read_at - 3_599_999), (4, first_read_at - 3_600_002)] {
+        // Out of order: a stamp a day ahead, which does not start the window, and
+        // an old stamp between recent ones, which falls inside it.
+        let stamps = [first_read_at - 3_600_002, first_read_at + 86_400_000, first_read_at - 3_599_999, first_read_at - 3_600_001, first_read_at];
+        for (seq, at_ms) in (1..).zip(stamps) {
             event.seq = seq;
             event.at_ms = at_ms;
             events.push(serde_json::to_string(&event).unwrap());
@@ -1834,39 +2350,60 @@ mod tests {
         fs::write(s.events_path(), events.join("\n") + "\n").unwrap();
         let s = Store::open(dir.path()).unwrap();
         assert!(!dir.path().join("inbox-readers.json").exists());
-        let path = s.events_path();
-        let saved = fs::read(&path).unwrap();
-        // Poison excluded records without moving byte ranges: a full scan must fail.
-        let mut damaged = saved.clone();
-        damaged[0] = 0xff;
-        let last_start = saved[..saved.len() - 1].iter().rposition(|&b| b == b'\n').unwrap() + 1;
-        damaged[last_start] = 0xff;
-        fs::write(&path, damaged).unwrap();
-        let first = s.read_inbox_at("p", &reader, first_read_at).unwrap();
-        assert_eq!(first.events.iter().map(|item| item.event.seq).collect::<Vec<_>>(), [2, 3]);
+        let first = s.read_inbox_at(&req("p", &reader), first_read_at).unwrap();
+        assert_eq!(first.events.iter().map(|item| item.event.seq).collect::<Vec<_>>(), [3, 4, 5]);
         let retry_at = first_read_at + 3_600_001;
         let expected = serde_json::to_value(&first).unwrap();
-        assert_eq!(serde_json::to_value(s.read_inbox_at("p", &reader, retry_at).unwrap()).unwrap(), expected);
+        assert_eq!(serde_json::to_value(s.read_inbox_at(&req("p", &reader), retry_at).unwrap()).unwrap(), expected);
         let empty_reader = InboxReader::Named { name: "empty".into() };
-        assert!(s.read_inbox_at("p", &empty_reader, retry_at).unwrap().events.is_empty());
-        fs::write(&path, saved).unwrap();
+        assert!(s.read_inbox_at(&req("p", &empty_reader), retry_at).unwrap().events.is_empty());
         drop(s);
         let mut s = Store::open(dir.path()).unwrap();
-        assert_eq!(serde_json::to_value(s.read_inbox_at("p", &reader, retry_at).unwrap()).unwrap(), expected);
+        assert_eq!(serde_json::to_value(s.read_inbox_at(&req("p", &reader), retry_at).unwrap()).unwrap(), expected);
         let new_reader = InboxReader::Named { name: "new".into() };
-        assert!(s.read_inbox_at("p", &new_reader, retry_at).unwrap().events.is_empty());
-        s.commit_inbox(InboxCommit { inbox: InboxRequest { project: "p".into(), reader: reader.clone() }, through: first.through }).unwrap();
-        assert!(s.read_inbox_at("p", &reader, retry_at).unwrap().events.is_empty());
+        assert!(s.read_inbox_at(&req("p", &new_reader), retry_at).unwrap().events.is_empty());
+        s.commit_inbox(InboxCommit { inbox: req("p", &reader), through: first.through }).unwrap();
+        assert!(s.read_inbox_at(&req("p", &reader), retry_at).unwrap().events.is_empty());
+    }
+
+    #[test]
+    fn inbox_mine_shows_each_agent_its_own_jellies_without_moving_the_full_inbox() {
+        let (_dir, mut s) = store();
+        for (name, agent) in [("a", "ana"), ("b", "bo")] {
+            s.make(name, "".into(), VERBS.into(), json!({"labels": {}}), agent, false, "", "p").unwrap();
+        }
+        let named = |name: &str| InboxReader::Named { name: name.into() };
+        let mine = |agent: &str| InboxRequest { mine: Some(agent.into()), ..req("p", &named(agent)) };
+        let jellies = |events: Vec<Event>| events.into_iter().map(|e| e.jelly).collect::<Vec<_>>();
+        for agent in ["ana", "bo"] {
+            consume(&mut s, mine(agent)).unwrap();
+            consume_inbox(&mut s, "p", named(agent)).unwrap();
+        }
+        s.do_verb("p:a", "label", json!({"id": "x", "value": "1"}), PERSON).unwrap();
+        s.do_verb("p:b", "label", json!({"id": "y", "value": "2"}), PERSON).unwrap();
+
+        assert_eq!(jellies(consume(&mut s, mine("ana")).unwrap()), ["p:a"]);
+        assert_eq!(jellies(consume(&mut s, mine("bo")).unwrap()), ["p:b"]);
+        assert!(consume(&mut s, mine("ana")).unwrap().is_empty());
+        // The filtered read kept its own cursor: the full inbox still has both.
+        assert_eq!(jellies(consume_inbox(&mut s, "p", named("ana")).unwrap()), ["p:a", "p:b"]);
+
+        // Reshaping hands the jelly to the reshaper.
+        s.shape("p:a", Some("<p>v2</p>".into()), None, None, "bo").unwrap();
+        s.do_verb("p:a", "label", json!({"id": "z", "value": "3"}), PERSON).unwrap();
+        assert!(consume(&mut s, mine("ana")).unwrap().is_empty());
+        assert_eq!(jellies(consume(&mut s, mine("bo")).unwrap()), ["p:a"]);
+        assert_eq!(jellies(consume_inbox(&mut s, "p", named("ana")).unwrap()), ["p:a"]);
     }
 
     #[test]
     fn inbox_reads_back_only_to_the_readers_position() {
         let (_dir, mut s) = store();
-        s.create("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
-        s.call("p:sample", "label", json!({"id": "a", "value": "x"}), "agent").unwrap();
+        s.make("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
+        s.do_verb("p:sample", "label", json!({"id": "a", "value": "x"}), "agent").unwrap();
         let reader = InboxReader::Named { name: "a".into() };
         consume_inbox(&mut s, "p", reader.clone()).unwrap();
-        let event = s.call("p:sample", "label", json!({"id": "b", "value": "y"}), PERSON).unwrap();
+        let event = s.do_verb("p:sample", "label", json!({"id": "b", "value": "y"}), PERSON).unwrap();
         // Lines older than the position are never parsed, so damage there goes unread.
         let log = fs::read_to_string(s.events_path()).unwrap();
         let rest = log.split_once('\n').unwrap().1;
@@ -1877,14 +2414,14 @@ mod tests {
     #[test]
     fn inbox_malformed_events_do_not_consume() {
         let (dir, mut s) = store();
-        s.create("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
+        s.make("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
         let existing = InboxReader::Named { name: "existing".into() };
         let new = InboxReader::Named { name: "new".into() };
         for project in ["p", ""] {
             consume_inbox(&mut s, project, existing.clone()).unwrap();
         }
-        s.call("p:sample", "label", json!({"id": "a", "value": "x"}), PERSON).unwrap();
-        s.call("p:sample", "label", json!({"id": "b", "value": "y"}), PERSON).unwrap();
+        s.do_verb("p:sample", "label", json!({"id": "a", "value": "x"}), PERSON).unwrap();
+        s.do_verb("p:sample", "label", json!({"id": "b", "value": "y"}), PERSON).unwrap();
         let path = dir.path().join("inbox-readers.json");
         let saved = fs::read(&path).unwrap();
         let log = fs::read_to_string(s.events_path()).unwrap();
@@ -1910,15 +2447,12 @@ mod tests {
     #[test]
     fn inbox_storage_failures_do_not_consume() {
         let (dir, mut s) = store();
-        s.create("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
+        s.make("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
         let reader = InboxReader::Named { name: "a".into() };
         consume_inbox(&mut s, "p", reader.clone()).unwrap();
-        s.call("p:sample", "label", json!({"id": "a", "value": "x"}), PERSON).unwrap();
+        s.do_verb("p:sample", "label", json!({"id": "a", "value": "x"}), PERSON).unwrap();
         let path = dir.path().join("inbox-readers.json");
         let saved = fs::read(&path).unwrap();
-        fs::write(&path, "broken").unwrap();
-        assert!(consume_inbox(&mut s, "p", reader.clone()).is_err());
-        assert_eq!(fs::read_to_string(&path).unwrap(), "broken");
         fs::remove_file(&path).unwrap();
         fs::create_dir(&path).unwrap();
         assert!(consume_inbox(&mut s, "p", reader.clone()).is_err());
@@ -1939,6 +2473,90 @@ mod tests {
         assert_eq!(consume_inbox(&mut s, "p", reader).unwrap().len(), 1);
     }
 
+    fn seqs(events: Vec<Event>) -> Vec<u64> {
+        events.iter().map(|e| e.seq).collect()
+    }
+
+    #[test]
+    fn an_unreadable_reader_is_dropped_and_never_stops_the_daemon() {
+        let (dir, mut s) = store();
+        s.make("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
+        let named = |name: &str| InboxReader::Named { name: name.into() };
+        let heard = s.do_verb("p:sample", "label", json!({"id": "a", "value": "x"}), PERSON).unwrap();
+        consume_inbox(&mut s, "p", named("kept")).unwrap();
+        let path = dir.path().join("inbox-readers.json");
+        let mut entries: Vec<Value> = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        entries.push(json!({"project": "p", "reader": {"kind": "named", "name": "lost"}, "since_ms": 1}));
+        fs::write(&path, serde_json::to_vec(&entries).unwrap()).unwrap();
+        let mut s = Store::open(dir.path()).unwrap();
+        let next = s.do_verb("p:sample", "label", json!({"id": "b", "value": "y"}), PERSON).unwrap();
+        assert_eq!(seqs(consume_inbox(&mut s, "p", named("kept")).unwrap()), [next.seq]);
+        assert_eq!(seqs(consume_inbox(&mut s, "p", named("lost")).unwrap()), [heard.seq, next.seq], "a new reader hears the last hour");
+        // A file that is not JSON holds no readers: each is new.
+        fs::write(&path, "broken").unwrap();
+        let mut s = Store::open(dir.path()).unwrap();
+        assert_eq!(seqs(consume_inbox(&mut s, "p", named("kept")).unwrap()), [heard.seq, next.seq]);
+        assert!(consume_inbox(&mut s, "p", named("kept")).unwrap().is_empty());
+    }
+
+    /// An agent away while its person worked hears everything still in the log
+    /// after its position, even once a trim has removed the events right after it.
+    #[test]
+    fn a_reader_behind_a_trimmed_log_hears_what_is_left_after_its_position() {
+        let (_d, mut s) = store();
+        s.make("sample", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "p").unwrap();
+        let slow = InboxReader::Named { name: "slow".into() };
+        consume_inbox(&mut s, "p", slow.clone()).unwrap();
+        let hours_ago = |hours: u64| Some(now_ms() - hours * 3_600_000);
+        s.at_ms = hours_ago(3);
+        let change = s.do_verb("p:sample", "label", json!({"id": "a", "value": "x"}), "agent").unwrap();
+        s.at_ms = hours_ago(3);
+        let click = s.do_verb("p:sample", "label", json!({"id": "b", "value": "y"}), PERSON).unwrap();
+        for i in 0..50 {
+            s.at_ms = hours_ago(2);
+            s.do_verb("p:sample", "label", json!({"id": format!("n{i}"), "value": "z"}), "agent").unwrap();
+        }
+        s.trim_events(2_000, 1 << 20).unwrap();
+        let log = fs::read_to_string(s.events_path()).unwrap();
+        let first: Event = serde_json::from_str(log.lines().next().unwrap()).unwrap();
+        assert_eq!(first.seq, click.seq, "the trim carried the click and dropped {}", change.seq);
+        assert_eq!(seqs(consume_inbox(&mut s, "p", slow).unwrap()), [click.seq]);
+    }
+
+    #[test]
+    fn a_reader_idle_for_thirty_days_is_dropped_when_the_file_is_next_written() {
+        let (dir, mut s) = store();
+        let path = dir.path().join("inbox-readers.json");
+        let day = 24 * 3_600_000;
+        let entry = |name: &str, read_ms: Option<u64>| {
+            let mut entry = json!({"project": "p", "reader": {"kind": "named", "name": name}, "seq": 1});
+            if let Some(ms) = read_ms { entry["read_ms"] = json!(ms); }
+            entry
+        };
+        let old = [entry("idle", Some(now_ms() - 31 * day)), entry("away", Some(now_ms() - 29 * day)), entry("unstamped", None)];
+        fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
+        consume_inbox(&mut s, "p", InboxReader::Named { name: "active".into() }).unwrap();
+        let records: Vec<InboxCursor> = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let names: Vec<_> = records.iter().map(|c| serde_json::to_value(&c.reader).unwrap()["name"].clone()).collect();
+        assert_eq!(names, ["away", "unstamped", "active"]);
+        assert!(records.iter().take(2).all(|c| c.seq == 1), "a reader that is only behind keeps its position");
+        assert!(now_ms() - records[1].read_ms < day, "an entry without a time counts as read now");
+    }
+
+    /// A share that catches up after a dropped connection logs the relay's
+    /// changes with the relay's times, after events made here since.
+    #[test]
+    fn a_new_reader_hears_the_last_hour_around_a_change_mirrored_with_an_old_time() {
+        let (_d, mut s) = store();
+        s.make("p:j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
+        let before = s.do_verb("p:j", "label", json!({"id": "a", "value": "1"}), PERSON).unwrap();
+        let ev: Mirrored = serde_json::from_value(json!({"seq": 1, "at_ms": now_ms() - 7_200_000, "kind": "do", "by": "person:bo", "verb": "label",
+            "args": {"id": "b", "value": "2"}, "version": before.version + 1, "view_rev": before.view_rev})).unwrap();
+        let caught_up = s.mirror("p:j", &ev, None).unwrap();
+        let after = s.do_verb("p:j", "label", json!({"id": "c", "value": "3"}), PERSON).unwrap();
+        assert_eq!(seqs(consume_inbox(&mut s, "p", InboxReader::Named { name: "new".into() }).unwrap()), [before.seq, caught_up.seq, after.seq]);
+    }
+
     #[test]
     fn diff_names_changed_pointers() {
         let mut out = Vec::new();
@@ -1951,10 +2569,50 @@ mod tests {
         assert_eq!(out, vec!["/a/x", "/gone", "/k~1v", "/list", "/new"]);
     }
 
+    /// `look --compare vN` renders the jelly as it was. A comment makes no
+    /// version; an undone change, history older than the kept steps and jellies
+    /// saved before steps had versions cannot be rebuilt, and say so.
+    #[test]
+    fn earlier_versions_rebuild_from_undo_steps() {
+        let (dir, mut s) = store();
+        s.make("j", "<p>one</p>".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
+        s.do_verb("j", "label", json!({"id": "a", "value": "x"}), "agent").unwrap(); // v2
+        let ev = s.comment("j", json!({"selector": "p"}), "hm", "person").unwrap();
+        assert_eq!(ev.version, 2, "a comment is not a version");
+        let ev = s.ask("j", json!({"title": "Seen it?", "seen": true}), "agent").unwrap();
+        assert_eq!(ev.version, 2, "an ask is not a version");
+        s.shape("j", None, None, Some("relabelled".into()), "agent").unwrap();
+        assert_eq!(s.get("j").unwrap().version, 2, "a new about line is not a version");
+        s.shape("j", Some("<p>two</p>".into()), None, None, "agent").unwrap(); // v3
+        let at = |s: &Store, v| s.at_version("j", v).map(|p| (p.view, p.state));
+        assert_eq!(at(&s, 1).unwrap(), ("<p>one</p>".into(), json!({"labels": {}})));
+        assert_eq!(at(&s, 2).unwrap(), ("<p>one</p>".into(), json!({"labels": {"a": "x"}})));
+        assert_eq!(at(&s, 3).unwrap(), ("<p>two</p>".into(), json!({"labels": {"a": "x"}})));
+        assert!(at(&s, 4).is_err());
+        drop(s);
+        let mut s = Store::open(dir.path()).unwrap();
+        assert_eq!(at(&s, 1).unwrap().1, json!({"labels": {}}), "history survives a restart");
+        s.undo("j", "agent").unwrap(); // v4, the same as v2
+        assert_eq!(at(&s, 4).unwrap(), ("<p>one</p>".into(), json!({"labels": {"a": "x"}})));
+        assert!(at(&s, 3).unwrap_err().to_string().contains("starts at v4"), "v3 was undone");
+        assert!(at(&s, 1).is_err(), "before an undo, versions are ambiguous");
+    }
+
+    #[test]
+    fn dropped_undo_steps_end_the_rebuildable_history() {
+        let (_d, mut s) = store();
+        s.make("j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
+        for i in 0..=UNDO_DEPTH {
+            s.do_verb("j", "label", json!({"id": "n", "value": i}), "agent").unwrap();
+        }
+        assert!(s.at_version("j", 1).is_err());
+        assert_eq!(s.at_version("j", 2).unwrap().state, json!({"labels": {"n": 0}}));
+    }
+
     #[test]
     fn agents_set_state_directly_and_can_undo_it() {
         let (_d, mut s) = store();
-        s.create("doc", "".into(), "const verbs = {};".into(), json!({"title": "Old", "items": [1, 2], "stale": true}), "agent", false, "", "").unwrap();
+        s.make("doc", "".into(), "const verbs = {};".into(), json!({"title": "Old", "items": [1, 2], "stale": true}), "agent", false, "", "").unwrap();
         let ev = s.set_state("doc", "/title", Some(json!("New")), "agent").unwrap();
         assert_eq!((ev.kind, ev.changed.clone()), (EventKind::Set, vec!["/title".to_string()]));
         s.set_state("doc", "/stale", None, "agent").unwrap();
@@ -1971,19 +2629,19 @@ mod tests {
     #[test]
     fn calls_reshape_and_undo_keep_state_and_history() {
         let (_d, mut s) = store();
-        s.create("labeler", "<p>v1</p>".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
+        s.make("labeler", "<p>v1</p>".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
 
-        let ev = s.call("labeler", "label", json!({"id": "c14", "value": "fail"}), "person").unwrap();
+        let ev = s.do_verb("labeler", "label", json!({"id": "c14", "value": "fail"}), "person").unwrap();
         assert_eq!((ev.by.as_str(), ev.changed.clone(), ev.version), ("person", vec!["/labels/c14".to_string()], 2));
 
-        let ev = s.reshape("labeler", Some("<p>v2</p>".into()), None, None, "agent").unwrap();
+        let ev = s.shape("labeler", Some("<p>v2</p>".into()), None, None, "agent").unwrap();
         assert_eq!(ev.view_rev, 2);
-        assert_eq!(s.get("labeler").unwrap().state, json!({"labels": {"c14": "fail"}}), "reshape keeps state");
+        assert_eq!(s.get("labeler").unwrap().state, json!({"labels": {"c14": "fail"}}), "shape keeps state");
 
         let ev = s.undo("labeler", "person").unwrap();
         let j = s.get("labeler").unwrap();
         assert_eq!(j.view, "<p>v1</p>");
-        assert_eq!(ev.view_rev, 3, "undoing a reshape is a new view revision");
+        assert_eq!(ev.view_rev, 3, "undoing a shape is a new view revision");
         assert_eq!(j.state, json!({"labels": {"c14": "fail"}}));
 
         s.undo("labeler", "person").unwrap();
@@ -1992,21 +2650,50 @@ mod tests {
     }
 
     #[test]
+    fn a_verb_commits_only_to_the_state_and_verbs_it_read() {
+        let (_d, mut s) = store();
+        s.make("j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
+        let call = |s: &mut Store, read: &VerbRead| {
+            let args = json!({"id": "a", "value": "pass"});
+            let next = read.run("label", &args, "person").unwrap();
+            s.commit_verb("j", read, next, "label", args, "person", None, false).unwrap()
+        };
+        let before = s.sequence();
+
+        let read = s.verb_read("j").unwrap();
+        s.set_state("j", "/labels/b", Some(json!("fail")), "agent").unwrap();
+        assert!(call(&mut s, &read).is_none(), "the state changed after the verb read it");
+
+        let read = s.verb_read("j").unwrap();
+        s.shape("j", None, Some(format!("{VERBS} // reshaped")), None, "agent").unwrap();
+        assert!(call(&mut s, &read).is_none(), "the verbs changed after the verb read them");
+
+        assert_eq!(s.get("j").unwrap().state, json!({"labels": {"b": "fail"}}));
+        assert_eq!(s.sequence(), before + 2, "a refused commit logs nothing");
+
+        let read = s.verb_read("j").unwrap();
+        let ev = call(&mut s, &read).expect("nothing changed in between");
+        assert_eq!(ev.state, Some(json!({"labels": {"a": "pass", "b": "fail"}})));
+        s.undo("j", "person").unwrap();
+        assert_eq!(s.get("j").unwrap().state, json!({"labels": {"b": "fail"}}));
+    }
+
+    #[test]
     fn bad_verbs_never_replace_good_ones() {
         let (_d, mut s) = store();
-        s.create("j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
-        let err = s.reshape("j", None, Some("const verbs = {".into()), None, "agent").unwrap_err();
+        s.make("j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
+        let err = s.shape("j", None, Some("const verbs = {".into()), None, "agent").unwrap_err();
         assert!(matches!(err, Error::Invalid(m) if m.contains("unchanged")));
         assert_eq!(s.get("j").unwrap().verbs, VERBS);
-        assert!(s.create("j", "".into(), VERBS.into(), json!({}), "agent", false, "", "").is_err());
-        assert!(s.create("../x", "".into(), VERBS.into(), json!({}), "agent", false, "", "").is_err());
+        assert!(s.make("j", "".into(), VERBS.into(), json!({}), "agent", false, "", "").is_err());
+        assert!(s.make("../x", "".into(), VERBS.into(), json!({}), "agent", false, "", "").is_err());
     }
 
     #[test]
     fn comments_sit_beside_state_and_survive_undo() {
         let (_d, mut s) = store();
-        s.create("j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
-        s.call("j", "label", json!({"id": "a", "value": "pass"}), "person").unwrap();
+        s.make("j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
+        s.do_verb("j", "label", json!({"id": "a", "value": "pass"}), "person").unwrap();
         let ev = s.comment("j", json!({"selector": "#a"}), "too small", "person").unwrap();
         assert_eq!((ev.kind, ev.args.clone().unwrap()["id"].clone()), (EventKind::Comment, json!("c1")));
         s.undo("j", "person").unwrap();
@@ -2021,8 +2708,8 @@ mod tests {
     #[test]
     fn names_are_unique_per_project() {
         let (_d, mut s) = store();
-        s.create("plan", "".into(), VERBS.into(), json!({}), "agent", false, "", "archon").unwrap();
-        s.create("plan", "".into(), VERBS.into(), json!({}), "agent", false, "", "jelly").unwrap();
+        s.make("plan", "".into(), VERBS.into(), json!({}), "agent", false, "", "archon").unwrap();
+        s.make("plan", "".into(), VERBS.into(), json!({}), "agent", false, "", "jelly").unwrap();
         assert_eq!(s.get("archon:plan").unwrap().project(), "archon");
         s.put_asset("archon:plan", "shot.png", b"png", "agent").unwrap();
         let ev = s.set_project("archon:plan", "rex", "person").unwrap();
@@ -2031,13 +2718,62 @@ mod tests {
         assert_eq!(s.assets("rex:plan"), ["shot.png"], "assets move with the jelly");
         assert!(s.set_project("rex:plan", "jelly", "person").is_err(), "jelly:plan exists");
         assert!(s.put_asset("rex:plan", "../x", b"", "agent").is_err());
-        assert!(s.create("k", "".into(), VERBS.into(), json!({}), "agent", false, "", "Bad Project").is_err());
+        assert!(s.make("k", "".into(), VERBS.into(), json!({}), "agent", false, "", "Bad Project").is_err());
+    }
+
+    #[test]
+    fn a_project_is_made_renamed_merged_and_removed() {
+        let (d, mut s) = store();
+        s.make_project("launch").unwrap();
+        assert_eq!(s.projects(), BTreeMap::from([("launch".to_string(), 0)]), "an empty project exists");
+        assert!(s.make_project("launch").is_err(), "one project per name");
+        assert!(s.make_project("Bad Project").is_err());
+        assert!(s.make_project("a:b").is_err());
+
+        s.make("plan", "".into(), VERBS.into(), json!({}), "agent", false, "", "demo").unwrap();
+        s.make("quiz", "".into(), VERBS.into(), json!({}), "agent", false, "", "demo").unwrap();
+        s.put_asset("demo:plan", "shot.png", b"png", "agent").unwrap();
+        fs::create_dir_all(d.path().join("projects/demo")).unwrap();
+        fs::write(d.path().join("projects/demo/DESIGN.md"), "demo design").unwrap();
+        assert!(s.make_project("demo").is_err(), "a project with jellies exists already");
+        assert!(s.remove_project("demo").is_err(), "it still holds jellies");
+
+        // A name taken in the target stops the whole move.
+        s.make("quiz", "".into(), VERBS.into(), json!({}), "agent", false, "", "launch").unwrap();
+        let refused = s.move_project("demo", "launch", "person").unwrap_err();
+        assert!(refused.events.is_empty() && refused.error.to_string().contains("launch:quiz"), "{}", refused.error);
+        assert!(s.get("demo:plan").is_ok(), "nothing moved");
+        s.remove("launch:quiz", "person").unwrap();
+
+        let moved: Vec<String> = s.move_project("demo", "launch", "person").unwrap().into_iter().map(|e| e.jelly).collect();
+        assert_eq!(moved, ["launch:plan", "launch:quiz"]);
+        assert_eq!(s.assets("launch:plan"), ["shot.png"], "assets move with their jelly");
+        assert_eq!(s.projects(), BTreeMap::from([("launch".to_string(), 2)]), "demo is gone, folder and all");
+        assert!(!d.path().join("projects/demo").exists());
+        assert_eq!(fs::read_to_string(d.path().join("projects/launch/DESIGN.md")).unwrap(), "demo design", "launch had none, so it gets demo's");
+
+        // A rename to a new name carries the design along; a merge into a project with its own keeps that one.
+        s.move_project("launch", "shipped", "person").unwrap();
+        assert_eq!(fs::read_to_string(d.path().join("projects/shipped/DESIGN.md")).unwrap(), "demo design");
+        s.make("old", "".into(), VERBS.into(), json!({}), "agent", false, "", "past").unwrap();
+        fs::create_dir_all(d.path().join("projects/past")).unwrap();
+        fs::write(d.path().join("projects/past/DESIGN.md"), "past design").unwrap();
+        s.move_project("past", "shipped", "person").unwrap();
+        assert_eq!(fs::read_to_string(d.path().join("projects/shipped/DESIGN.md")).unwrap(), "demo design");
+        s.remove("shipped:old", "person").unwrap();
+        assert!(s.move_project("launch", "x", "person").is_err(), "launch is gone");
+
+        s.remove("shipped:plan", "person").unwrap();
+        s.remove("shipped:quiz", "person").unwrap();
+        s.remove_project("shipped").unwrap();
+        assert!(s.projects().is_empty());
+        assert!(s.remove_project("shipped").is_err());
     }
 
     #[test]
     fn asset_names_reject_what_windows_cannot_store() {
         let (_d, mut s) = store();
-        s.create("plan", "".into(), VERBS.into(), json!({}), "agent", false, "", "").unwrap();
+        s.make("plan", "".into(), VERBS.into(), json!({}), "agent", false, "", "").unwrap();
         for name in ["NUL", "con.txt", "COM1", "lpt9.png", "a.", "notes.."] {
             let saved = s.put_asset("plan", name, b"x", "agent");
             assert_eq!(saved.is_err(), cfg!(windows), "{name}: {saved:?}");
@@ -2048,71 +2784,73 @@ mod tests {
     }
 
     #[test]
-    fn attention_items_are_answered_beside_state() {
+    fn asks_are_answered_beside_state() {
         let (_d, mut s) = store();
-        s.create("j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
-        let spec = json!({"kind": "ask", "title": "Which header?", "options": [{"id": "a", "label": "Bold"}, {"id": "b", "label": "Quiet"}], "recommend": "b"});
-        s.attend("j", spec, "claude").unwrap();
-        s.attend("j", json!({"kind": "look", "title": "Check the footer", "anchor": {"selector": "#f"}}), "claude").unwrap();
-        assert!(s.attend("j", json!({"title": "x", "options": [{"id": "a"}], "recommend": "z"}), "claude").is_err());
-        assert!(s.attend("j", json!({"kind": "poll", "title": "x"}), "claude").is_err());
+        s.make("j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
+        let spec = json!({"title": "Which header?", "options": [{"id": "a", "label": "Bold"}, {"id": "b", "label": "Quiet"}], "recommend": "b", "why": "Calmer"});
+        s.ask("j", spec, "claude").unwrap();
+        s.ask("j", json!({"seen": true, "title": "Check the footer", "anchor": {"selector": "#f"}}), "claude").unwrap();
+        assert!(s.ask("j", json!({"title": "x", "options": [{"id": "a"}], "recommend": "z"}), "claude").is_err());
+        // A recommendation needs alternatives and a reason.
+        assert!(s.ask("j", json!({"title": "x", "options": [{"id": "a"}], "recommend": "a", "why": "only one"}), "claude").is_err());
+        assert!(s.ask("j", json!({"title": "x", "options": [{"id": "a"}, {"id": "b"}], "recommend": "a"}), "claude").is_err());
+        assert!(s.ask("j", json!({"title": "x", "options": [{"id": "a"}, {"id": "b"}], "recommend": "a", "why": " "}), "claude").is_err());
+        assert!(s.ask("j", json!({"seen": true, "title": "x", "options": [{"id": "a"}]}), "claude").is_err(), "a seen ask has no options");
         assert!(s.answer("j", "a1", Some("c"), "", "person").is_err(), "not an option");
         assert!(s.answer("j", "a1", None, " ", "person").is_err(), "an ask needs something");
         let ev = s.answer("j", "a1", Some("b"), "but larger", "person").unwrap();
         assert_eq!(ev.args.unwrap()["option"], "b");
-        assert_eq!(s.get("j").unwrap().attention[0].answer.as_ref().unwrap().text, "but larger");
+        assert_eq!(s.get("j").unwrap().asks[0].answer.as_ref().unwrap().text, "but larger");
         s.answer("j", "a2", None, "", "person").unwrap();
-        assert!(s.get("j").unwrap().attention.iter().all(|a| !a.is_open()));
-        s.attend("j", json!({"title": "Still needed?"}), "claude").unwrap();
-        s.withdraw("j", "a3", "claude").unwrap();
-        assert!(!s.get("j").unwrap().attention[2].is_open());
-        assert!(s.answer("j", "a3", None, "yes", "person").is_err(), "withdrawn items can't be answered");
+        assert!(s.get("j").unwrap().asks.iter().all(|a| !a.is_open()));
+        s.ask("j", json!({"title": "Still needed?"}), "claude").unwrap();
+        s.unask("j", "a3", "claude").unwrap();
+        assert!(!s.get("j").unwrap().asks[2].is_open());
+        assert!(s.answer("j", "a3", None, "yes", "person").is_err(), "unasked items can't be answered");
         s.undo("j", "person").ok();
-        assert!(s.get("j").unwrap().attention[0].answer.is_some(), "undo leaves answers alone");
-        let old: Attention = serde_json::from_value(json!({"id": "a9", "kind": "ask", "title": "t", "detail": "d", "by": "x", "at_ms": 1, "answer": {"withdrawn": true, "by": "x", "at_ms": 2}})).unwrap();
-        assert!(old.withdrawn.is_some() && old.answer.is_none() && old.context == "d", "old files still load");
+        assert!(s.get("j").unwrap().asks[0].answer.is_some(), "undo leaves answers alone");
     }
 
     const ASK_VERBS: &str = include_str!("../assets/ask.verbs.js");
 
     #[test]
-    fn an_ask_round_is_attention_items_and_a_new_round_replaces_open_ones() {
+    fn a_new_ask_round_replaces_the_open_asks_of_the_last() {
         let (_d, mut s) = store();
         let spec = json!({"title": "Sharing", "context": "why", "questions": [
-            {"id": "host", "question": "Where?", "recommend": "w", "why": "cheap", "options": [{"id": "w", "title": "Worker", "summary": "A relay", "gains": ["free"]}, {"id": "s", "title": "Static"}]},
-            {"id": "who", "question": "Who?", "options": [{"id": "l", "title": "Link"}]}]});
+            {"id": "host", "question": "Where?", "recommend": "w", "why": "cheap", "options": [{"id": "w", "label": "Worker", "does": "A relay", "gains": ["free"]}, {"id": "s", "label": "Static"}]},
+            {"id": "who", "question": "Who?", "options": [{"id": "l", "label": "Link"}]}]});
         let evs = s.ask_round("sharing", &spec, "<p>ask</p>", ASK_VERBS, "jelly", "claude").unwrap();
         assert_eq!(evs[0].jelly, "jelly:sharing");
         let j = s.get("jelly:sharing").unwrap();
         assert_eq!((j.state["round"].clone(), j.about.as_str()), (json!(1), "Sharing"));
-        assert_eq!(j.attention.len(), 2);
-        let host = &j.attention[0];
+        assert_eq!(j.asks.len(), 2);
+        let host = &j.asks[0];
         assert_eq!((host.options[0].label.as_str(), host.options[0].does.as_str(), host.group.as_deref()), ("Worker", "A relay", Some("round-1")));
         assert_eq!(host.anchor["selector"], "#q-host");
         s.answer("jelly:sharing", "a1", Some("w"), "only if it stays private", "person").unwrap();
 
         let bad = json!({"questions": [{"question": "Ok?", "options": [{"id": "a"}]}, {"question": "", "options": []}]});
         assert!(s.ask_round("sharing", &bad, "<p>ask</p>", ASK_VERBS, "jelly", "claude").is_err());
-        assert_eq!(s.get("jelly:sharing").unwrap().attention.len(), 2, "a bad round changes nothing");
+        assert_eq!(s.get("jelly:sharing").unwrap().asks.len(), 2, "a bad round changes nothing");
 
         s.ask_round("sharing", &json!({"question": "And now?", "options": [{"id": "y", "title": "Yes"}]}), "<p>ask</p>", ASK_VERBS, "jelly", "claude").unwrap();
         let j = s.get("jelly:sharing").unwrap();
         assert_eq!(j.state["round"], 2);
-        assert!(j.attention[0].answer.is_some(), "answers stay");
-        assert!(j.attention[1].withdrawn.is_some(), "what the last round left open is withdrawn");
-        assert_eq!(j.attention[2].group.as_deref(), Some("round-2"));
+        assert!(j.asks[0].answer.is_some(), "answers stay");
+        assert!(j.asks[1].unasked.is_some(), "what the last round left open is unasked");
+        assert_eq!(j.asks[2].group.as_deref(), Some("round-2"));
     }
 
     #[test]
     fn verb_calls_remember_their_source_and_seq_survives_restart() {
         let (dir, mut s) = store();
-        s.create("j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
-        let ev = s.call_from("j", "label", json!({"id": "a", "value": "x"}), "person", Some(json!({"selector": "#pick-b"}))).unwrap();
+        s.make("j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
+        let ev = s.do_verb_from("j", "label", json!({"id": "a", "value": "x"}), "person", Some(json!({"selector": "#pick-b"})), false).unwrap();
         assert_eq!(ev.source.unwrap()["selector"], "#pick-b");
-        let seq = s.call("j", "label", json!({"id": "a", "value": "y"}), "agent").unwrap().seq;
+        let seq = s.do_verb("j", "label", json!({"id": "a", "value": "y"}), "agent").unwrap().seq;
         drop(s);
         let mut s = Store::open(dir.path()).unwrap();
-        let next = s.call("j", "label", json!({"id": "a", "value": "z"}), "agent").unwrap();
+        let next = s.do_verb("j", "label", json!({"id": "a", "value": "z"}), "agent").unwrap();
         assert_eq!(next.seq, seq + 1);
         assert!(next.source.is_none());
     }
@@ -2120,30 +2858,187 @@ mod tests {
     #[test]
     fn quiet_jellies_archive_and_come_back_on_change() {
         let (_d, mut s) = store();
-        s.create("old", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
-        s.create("kept", "".into(), VERBS.into(), json!({}), "agent", false, "", "").unwrap();
-        s.pin("kept", true, "person").unwrap();
-        s.create("asked", "".into(), VERBS.into(), json!({}), "agent", false, "", "").unwrap();
+        s.make("old", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
+        s.make("kept", "".into(), VERBS.into(), json!({}), "agent", false, "", "").unwrap();
+        s.keep("kept", true, "person").unwrap();
+        s.make("asked", "".into(), VERBS.into(), json!({}), "agent", false, "", "").unwrap();
         s.comment("asked", json!({}), "why?", "person").unwrap();
+        let old = s.get("old").unwrap();
+        assert_eq!(old.archives_ms(1000), Some(old.updated_ms + 1000), "the page says when, by the rule the sweep uses");
+        assert_eq!(s.get("kept").unwrap().archives_ms(1000), None);
+        assert_eq!(s.get("asked").unwrap().archives_ms(1000), None);
         let swept: Vec<String> = s.sweep(0).into_iter().map(|e| e.jelly).collect();
-        assert_eq!(swept, ["old"], "pinned and open-comment jellies stay");
+        assert_eq!(swept, ["old"], "kept and open-comment jellies stay");
         assert!(s.get("old").unwrap().archived);
-        s.call("old", "label", json!({"id": "a", "value": "x"}), "agent").unwrap();
+        assert!(s.forgotten(60_000).is_empty(), "archived just now, so it stays for a while");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        assert_eq!(s.forgotten(0), ["old"], "only archived jellies are ever forgotten");
+        s.do_verb("old", "label", json!({"id": "a", "value": "fed"}), FEED).unwrap();
+        assert!(s.get("old").unwrap().archived, "a feed is not someone using the jelly");
+        s.do_verb("old", "label", json!({"id": "a", "value": "x"}), "agent").unwrap();
         assert!(!s.get("old").unwrap().archived, "a change brings it back");
     }
 
     #[test]
     fn replies_thread_under_a_comment() {
         let (_d, mut s) = store();
-        s.create("j", "".into(), VERBS.into(), json!({}), "agent", false, "", "").unwrap();
+        s.make("j", "".into(), VERBS.into(), json!({}), "agent", false, "", "").unwrap();
         s.comment("j", json!({"selector": "#a"}), "split this", "person").unwrap();
-        s.reply("j", "c1", "Done, reshaped v2", "claude", true).unwrap();
+        s.reply("j", "c1", "Done, shaped v2", "claude", true, false).unwrap();
         assert!(s.get("j").unwrap().comments[0].resolved);
-        s.reply("j", "c1", "not quite", "person", false).unwrap();
+        s.reply("j", "c1", "not quite", "person", false, false).unwrap();
         let f = &s.get("j").unwrap().comments[0];
         assert!(!f.resolved, "a follow-up opens the thread again");
         assert_eq!(f.replies.iter().map(|r| r.by.as_str()).collect::<Vec<_>>(), ["claude", "person"]);
-        assert!(s.reply("j", "c9", "x", "claude", false).is_err());
+        assert!(s.reply("j", "c9", "x", "claude", false, false).is_err());
+    }
+
+    #[test]
+    fn a_named_person_is_heard_as_a_person_under_their_name() {
+        let (_d, mut s) = store();
+        s.make("p:j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
+        let named = s.do_verb("p:j", "label", json!({"id": "a", "value": "x"}), "person:ana").unwrap();
+        let unnamed = s.do_verb("p:j", "label", json!({"id": "b", "value": "y"}), PERSON).unwrap();
+        let agent = s.do_verb("p:j", "label", json!({"id": "c", "value": "z"}), "personal-bot").unwrap();
+        assert!(named.is_inbox_item("p") && unnamed.is_inbox_item("p"));
+        assert!(!agent.is_inbox_item("p"), "an agent whose name starts with person is still an agent");
+        assert_eq!(InboxItem::from(named).text, r#"ana label {"id":"a","value":"x"}"#);
+        assert_eq!(InboxItem::from(unnamed).text, r#"label {"id":"b","value":"y"}"#, "unnamed reads as before");
+        assert_eq!(s.recent_events("p:j").1.len(), 2);
+
+        s.comment("p:j", json!({"selector": "#a"}), "too small", "person:ana").unwrap();
+        s.reply("p:j", "c1", "Bigger now", "claude", false, false).unwrap();
+        assert!(s.get("p:j").unwrap().comments[0].awaiting_person());
+        s.reply("p:j", "c1", "thanks", "person:bo", false, false).unwrap();
+        assert!(!s.get("p:j").unwrap().comments[0].awaiting_person(), "another person's reply is not the agent's");
+    }
+
+    #[test]
+    fn changes_mirrored_from_a_share_read_as_if_made_here() {
+        let (_d, mut s) = store();
+        s.make("p:j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
+        let at = now_ms() - 60_000;
+        let ev = |seq: u64, kind: &str, by: &str, args: Value, version: u64| -> Mirrored {
+            serde_json::from_value(json!({"seq": seq, "at_ms": at, "kind": kind, "by": by, "verb": "label", "args": args, "version": version, "view_rev": 1})).unwrap()
+        };
+        // Caught up after a sleep: the first click moves the version, the last brings the jelly.
+        s.mirror("p:j", &ev(1, "do", "person:ana@example.com", json!({"id": "a"}), 2), None).unwrap();
+        let doc: MirroredDoc = serde_json::from_value(json!({"state": {"labels": {"a": 1, "b": 2}}, "comments": [], "asks": []})).unwrap();
+        let last = s.mirror("p:j", &ev(2, "do", "person:bo", json!({"id": "b"}), 3), Some(&doc)).unwrap();
+        assert_eq!((last.version, last.at_ms, last.changed.clone()), (3, at, vec!["/labels/a".to_string(), "/labels/b".to_string()]));
+        assert_eq!(s.get("p:j").unwrap().state, json!({"labels": {"a": 1, "b": 2}}));
+        let heard: Vec<String> = consume_inbox(&mut s, "p", InboxReader::Named { name: "r".into() }).unwrap().into_iter().map(|e| e.by).collect();
+        assert_eq!(heard, ["person:ana@example.com", "person:bo"]);
+        // v2 only ever existed on the relay, so it cannot be rebuilt here.
+        assert!(s.at_version("p:j", 2).is_err());
+        assert_eq!(s.at_version("p:j", 3).unwrap().state, json!({"labels": {"a": 1, "b": 2}}));
+    }
+
+    /// A game page reports positions many times a second; those calls are not
+    /// changes for the agent, so the view marks them quiet and Send skips them.
+    #[test]
+    fn quiet_verb_calls_do_not_count_toward_send() {
+        let (_d, mut s) = store();
+        s.make("p:j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
+        let quiet = s.do_verb_from("p:j", "label", json!({"id": "a", "value": 1}), "person", None, true).unwrap();
+        s.do_verb_from("p:j", "label", json!({"id": "b", "value": 2}), "person", None, false).unwrap();
+        assert!(quiet.quiet);
+        assert_eq!(s.get("p:j").unwrap().unsent, 1);
+        // The same from a share: the relay marks the event, the daemon follows it.
+        let mirrored: Mirrored = serde_json::from_value(json!({"seq": 1, "at_ms": now_ms(), "kind": "do", "by": "person:bo", "verb": "label", "args": {"id": "c"}, "quiet": true, "version": 4, "view_rev": 1})).unwrap();
+        assert!(s.mirror("p:j", &mirrored, None).unwrap().quiet);
+        assert_eq!(s.get("p:j").unwrap().unsent, 1);
+        // The next change is not quiet just because the one before it was.
+        assert!(!s.comment("p:j", json!(null), "hi", "person").unwrap().quiet);
+        assert_eq!(s.get("p:j").unwrap().unsent, 2);
+    }
+
+    /// The relay counts toward Send for a shared jelly, so the local page shows
+    /// what the link pages show, and a kind of change this jelly does not know
+    /// yet still lands, with the jelly as the relay sent it.
+    #[test]
+    fn a_mirrored_change_takes_the_relays_count_and_may_be_of_a_kind_not_known_here() {
+        let (dir, mut s) = store();
+        s.make("p:j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
+        s.comment("p:j", json!(null), "before the share", "person").unwrap();
+        let ev = |seq: u64, kind: &str, unsent: Option<u32>| -> Mirrored {
+            serde_json::from_value(json!({"seq": seq, "at_ms": now_ms(), "kind": kind, "by": "person:ana", "version": 1, "view_rev": 1, "unsent": unsent})).unwrap()
+        };
+        let doc: MirroredDoc = serde_json::from_value(json!({"state": {"labels": {}, "waved": true}})).unwrap();
+        let waved = s.mirror("p:j", &ev(1, "wave", Some(4)), Some(&doc)).unwrap();
+        assert_eq!((waved.kind, waved.unsent), (EventKind::Unknown, Some(4)));
+        assert_eq!(s.get("p:j").unwrap().state, json!({"labels": {}, "waved": true}));
+        assert_eq!(waved.describe(), "made a change of a kind this jelly does not know; `jelly update`, and `jelly state p:j` has the jelly as it is now");
+        assert!(waved.is_inbox_item("p"), "the agent hears it");
+        // A relay from before events carried the count sends it with the jelly only.
+        let doc: MirroredDoc = serde_json::from_value(json!({"unsent": 7})).unwrap();
+        s.mirror("p:j", &ev(2, "resolve", None), Some(&doc)).unwrap();
+        assert_eq!(s.get("p:j").unwrap().unsent, 7);
+        // With neither, the change counts here as any other.
+        s.mirror("p:j", &ev(3, "resolve", None), None).unwrap();
+        assert_eq!(s.get("p:j").unwrap().unsent, 8);
+        let logged = fs::read_to_string(s.events_path()).unwrap();
+        assert!(logged.contains("\"kind\":\"unknown\"") && !logged.contains("\"unsent\""), "the count goes to live listeners only");
+        drop(s);
+        Store::open(dir.path()).expect("a log with a change of an unknown kind opens");
+    }
+
+    /// A mirrored change that is not one version on, or comes after one
+    /// mirrored without the jelly, has no honest undo step: undo would take
+    /// back changes this home never saw. The steps before it go too.
+    #[test]
+    fn undo_never_jumps_changes_this_home_did_not_see() {
+        let (_d, mut s) = store();
+        let verbs = "const verbs = { inc(s) { s.n = (s.n || 0) + 1; } };";
+        s.make("p:j", "".into(), verbs.into(), json!({}), "agent", false, "", "").unwrap();
+        s.do_verb("p:j", "inc", Value::Null, "agent").unwrap();
+        s.do_verb("p:j", "inc", Value::Null, "agent").unwrap();
+        let ev = |seq: u64, version: u64| -> Mirrored {
+            serde_json::from_value(json!({"seq": seq, "at_ms": now_ms(), "kind": "do", "by": "person:ana", "verb": "inc", "version": version, "view_rev": 1})).unwrap()
+        };
+        let doc = |n: u64| -> MirroredDoc { serde_json::from_value(json!({"state": {"n": n, "last": "fifth"}})).unwrap() };
+        // Three versions on at once.
+        s.mirror("p:j", &ev(1, 6), Some(&doc(6))).unwrap();
+        assert_eq!(s.undo("p:j", "agent").unwrap_err().to_string(), "p:j has nothing to undo");
+        assert_eq!(s.get("p:j").unwrap().state, json!({"n": 6, "last": "fifth"}));
+        // One on with the jelly is honest again, and undoes only itself.
+        s.mirror("p:j", &ev(2, 7), Some(&doc(7))).unwrap();
+        s.undo("p:j", "agent").unwrap();
+        assert_eq!(s.get("p:j").unwrap().state, json!({"n": 6, "last": "fifth"}));
+        // After one mirrored without the jelly, the next has no honest step either.
+        s.mirror("p:j", &ev(3, 9), None).unwrap();
+        s.mirror("p:j", &ev(4, 10), Some(&doc(10))).unwrap();
+        assert!(s.undo("p:j", "agent").is_err());
+        assert!(s.at_version("p:j", 9).is_err());
+        assert_eq!(s.at_version("p:j", 10).unwrap().state, json!({"n": 10, "last": "fifth"}));
+    }
+
+    #[test]
+    fn a_missed_event_says_one_change_or_several() {
+        let (_d, mut s) = store();
+        s.make("p:j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
+        let said = |s: &mut Store, n| s.caught_up("p:j", n, &MirroredDoc::default()).unwrap().describe();
+        assert!(said(&mut s, 1).starts_with("caught up from the relay: 1 change on the shared jelly was not heard one by one"));
+        assert!(said(&mut s, 2).starts_with("caught up from the relay: 2 changes on the shared jelly were not heard one by one"));
+    }
+
+    #[test]
+    fn a_locked_pin_reaches_the_inbox() {
+        let (_d, mut s) = store();
+        s.make("p:j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
+        let ev: Mirrored = serde_json::from_value(json!({"seq": 1, "at_ms": now_ms(), "kind": "lock", "by": "relay", "args": {"tries": 10}, "version": 1, "view_rev": 1})).unwrap();
+        s.mirror("p:j", &ev, None).unwrap();
+        let heard: Vec<String> = consume_inbox(&mut s, "p", InboxReader::Named { name: "r".into() }).unwrap().into_iter().map(|e| InboxItem::from(e).text).collect();
+        assert_eq!(heard, ["the PIN locked after 10 wrong tries, so nobody new can join and its room is over; people already in keep their links. `jelly share p:j --pin` makes a new one"]);
+    }
+
+    #[test]
+    fn the_plan_recipe_lets_any_person_clear_a_gate() {
+        let src = include_str!("../skill/recipes/plan/verbs.js");
+        let state = json!({"steps": [{"id": "s1", "title": "Ship", "status": "next", "gate": {"by": "agent", "cleared": null}}]});
+        assert!(crate::verbs::run(src, "clear_gate", &state, &json!({"step": "s1"}), "agent", 1).is_err());
+        let s = crate::verbs::run(src, "clear_gate", &state, &json!({"step": "s1"}), "person:ana", 1).unwrap();
+        assert_eq!(s["steps"][0]["gate"]["cleared"]["by"], "person:ana");
     }
 
     const MONITOR_VERBS: &str = include_str!("../skill/recipes/monitor/verbs.js");
@@ -2154,17 +3049,17 @@ mod tests {
         let mut state: Value = serde_json::from_str(include_str!("../skill/recipes/monitor/start.json")).unwrap();
         state["notes"] = json!("n".repeat(95_000));
         let view = format!("<main>{}</main>", "<p>row</p>".repeat(5_000));
-        s.create("run", view.clone(), MONITOR_VERBS.into(), state, "agent", false, "", "").unwrap();
+        s.make("run", view.clone(), MONITOR_VERBS.into(), state, "agent", false, "", "").unwrap();
         let push = |i: u64| json!({
             "points": [{"m": "latency", "v": 100.0 + (i % 17) as f64 * 1.37}, {"m": "browsers", "v": (i % 3) as f64}, {"m": "memory", "v": 40.0 + i as f64 / 7.0}],
             "items": [{"r": if i.is_multiple_of(9) { "fail" } else { "pass" }, "label": format!("ask {i}")}],
             "done": i,
         });
         for i in 1..300 {
-            s.call("run", "push", push(i), "agent").unwrap();
+            s.do_verb("run", "push", push(i), "agent").unwrap();
         }
         let before = s.get("run").unwrap().state.clone();
-        s.call("run", "push", push(300), "agent").unwrap();
+        s.do_verb("run", "push", push(300), "agent").unwrap();
 
         let state = serde_json::to_vec(&s.get("run").unwrap().state).unwrap().len();
         let file = fs::metadata(dir.path().join("jellies").join("run.json")).unwrap().len() as usize;
@@ -2173,7 +3068,7 @@ mod tests {
 
         s.undo("run", "person").unwrap();
         assert_eq!(s.get("run").unwrap().state, before, "undo restores the state before the last push exactly");
-        s.reshape("run", Some("<p>new</p>".into()), None, None, "agent").unwrap();
+        s.shape("run", Some("<p>new</p>".into()), None, None, "agent").unwrap();
         drop(s);
         let mut s = Store::open(dir.path()).unwrap();
         s.undo("run", "person").unwrap();
@@ -2186,7 +3081,7 @@ mod tests {
     fn whole_state_rewrites_stay_within_the_undo_budget_and_the_newest_always_undoes() {
         let (dir, mut s) = store();
         let big = |i: u64| json!({"blob": format!("{i}-{}", "x".repeat(100_000))});
-        s.create("j", "".into(), VERBS.into(), big(0), "agent", false, "", "").unwrap();
+        s.make("j", "".into(), VERBS.into(), big(0), "agent", false, "", "").unwrap();
         for i in 1..30 {
             s.set_state("j", "", Some(big(i)), "agent").unwrap();
         }
@@ -2201,86 +3096,6 @@ mod tests {
         s.set_state("j", "", Some(json!({})), "agent").unwrap();
         s.undo("j", "person").unwrap();
         assert_eq!(s.get("j").unwrap().state, big(28), "the newest step stays, however big");
-    }
-
-    #[test]
-    fn jellies_saved_with_full_snapshots_keep_their_undo() {
-        let (dir, mut s) = store();
-        s.create("j", "<p>v2</p>".into(), VERBS.into(), json!({"labels": {"a": "x", "b": "y"}}), "agent", false, "", "").unwrap();
-        let path = dir.path().join("jellies").join("j.json");
-        let mut saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        saved["jelly"]["view_rev"] = json!(2);
-        saved["undo"] = json!([
-            {"view": "<p>v1</p>", "verbs": VERBS, "state": {"labels": {}}, "view_rev": 1},
-            {"view": "<p>v1</p>", "verbs": VERBS, "state": {"labels": {"a": "x"}}, "view_rev": 1},
-        ]);
-        saved.as_object_mut().unwrap().remove("steps");
-        fs::write(&path, saved.to_string()).unwrap();
-        drop(s);
-
-        s = Store::open(dir.path()).unwrap();
-        s.undo("j", "person").unwrap();
-        let j = s.get("j").unwrap();
-        assert_eq!((j.state.clone(), j.view.as_str(), j.view_rev), (json!({"labels": {"a": "x"}}), "<p>v1</p>", 3));
-        s.undo("j", "person").unwrap();
-        assert_eq!(s.get("j").unwrap().state, json!({"labels": {}}));
-        assert!(s.undo("j", "person").is_err());
-        let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        assert!(saved.get("undo").is_none() && saved.get("steps").is_some());
-    }
-
-    #[test]
-    fn migration_preserves_large_legacy_undo_until_new_history_replaces_it() {
-        let (dir, mut s) = store();
-        let old = |i: u64| json!({"blob": format!("{i}-{}", "x".repeat(100_000))});
-        s.create("j", "".into(), VERBS.into(), json!({}), "agent", false, "", "").unwrap();
-        let path = dir.path().join("jellies").join("j.json");
-        let mut saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        saved["undo"] = json!([
-            {"view": "", "verbs": VERBS, "state": old(0), "view_rev": 1},
-            {"view": "", "verbs": VERBS, "state": old(1), "view_rev": 1},
-        ]);
-        saved.as_object_mut().unwrap().remove("steps");
-        let legacy = saved.to_string();
-        fs::write(&path, &legacy).unwrap();
-        drop(s);
-
-        s = Store::open(dir.path()).unwrap();
-        s.set_state("j", "/new", Some(json!(true)), "agent").unwrap();
-        drop(s);
-        s = Store::open(dir.path()).unwrap();
-        s.undo("j", "person").unwrap();
-        assert_eq!(s.get("j").unwrap().state, json!({}));
-        s.undo("j", "person").unwrap();
-        assert_eq!(s.get("j").unwrap().state, old(1));
-        drop(s);
-        s = Store::open(dir.path()).unwrap();
-        s.undo("j", "person").unwrap();
-        assert_eq!(s.get("j").unwrap().state, old(0));
-        assert!(s.undo("j", "person").is_err());
-
-        fs::write(&path, legacy).unwrap();
-        s = Store::open(dir.path()).unwrap();
-        for i in 0..UNDO_DEPTH {
-            s.set_state("j", "/new", Some(json!(i)), "agent").unwrap();
-        }
-        assert!(fs::metadata(&path).unwrap().len() < UNDO_SLACK as u64,
-            "legacy history ages out at the depth limit");
-        for _ in 0..UNDO_DEPTH {
-            s.undo("j", "person").unwrap();
-        }
-        assert_eq!(s.get("j").unwrap().state, json!({}));
-        assert!(s.undo("j", "person").is_err());
-
-        fs::write(&path, saved.to_string()).unwrap();
-        s = Store::open(dir.path()).unwrap();
-        s.set_state("j", "", Some(old(2)), "agent").unwrap();
-        s.set_state("j", "", Some(json!({})), "agent").unwrap();
-        drop(s);
-        s = Store::open(dir.path()).unwrap();
-        s.undo("j", "person").unwrap();
-        assert_eq!(s.get("j").unwrap().state, old(2), "the newest step survives the byte limit");
-        assert!(s.undo("j", "person").is_err(), "new history still obeys the byte budget");
     }
 
     fn logged(s: &Store) -> Vec<String> {
@@ -2305,10 +3120,10 @@ mod tests {
     #[test]
     fn trimming_the_log_keeps_the_newest_lines_and_the_persons_events() {
         let (dir, mut s) = store();
-        s.create("j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
+        s.make("j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
         for i in 0..60 {
-            let by = if i % 10 == 3 { "person" } else { "agent" };
-            s.call("j", "label", json!({"id": format!("k{i}"), "value": "v"}), by).unwrap();
+            let by = match i % 10 { 3 => "person", 7 => "person:ana", _ => "agent" };
+            s.do_verb("j", "label", json!({"id": format!("k{i}"), "value": "v"}), by).unwrap();
         }
         let path = s.events_path();
         let before = fs::read_to_string(&path).unwrap();
@@ -2320,7 +3135,7 @@ mod tests {
         for l in before.lines() {
             if start >= before.len() - keep {
                 tail.push(l.to_string());
-            } else if l.contains("\"by\":\"person\"") {
+            } else if l.contains("\"by\":\"person\"") || l.contains("\"by\":\"person:ana\"") {
                 expected.push(l.to_string());
             }
             start += l.len() + 1;
@@ -2335,14 +3150,14 @@ mod tests {
         let last = events.last().unwrap().seq;
         drop(s);
         let mut s = Store::open(dir.path()).unwrap();
-        assert_eq!(s.call("j", "label", json!({"id": "z", "value": "v"}), "agent").unwrap().seq, last + 1);
+        assert_eq!(s.do_verb("j", "label", json!({"id": "z", "value": "v"}), "agent").unwrap().seq, last + 1);
     }
 
     #[test]
     fn malformed_persisted_jellies_refuse_to_open_without_changing_files() {
         for contents in ["{", "{}"] {
             let (dir, mut s) = store();
-            s.create("valid", "".into(), VERBS.into(), json!({}), "agent", false, "", "").unwrap();
+            s.make("valid", "".into(), VERBS.into(), json!({}), "agent", false, "", "").unwrap();
             drop(s);
             let broken = dir.path().join("jellies").join("broken.json");
             fs::write(&broken, contents).unwrap();
@@ -2359,8 +3174,8 @@ mod tests {
     #[test]
     fn persisted_names_must_pass_name_validation() {
         let (dir, mut s) = store();
-        s.create("j", "".into(), VERBS.into(), json!({}), "agent", false, "", "").unwrap();
-        s.create("p:k", "".into(), VERBS.into(), json!({}), "agent", false, "", "").unwrap();
+        s.make("j", "".into(), VERBS.into(), json!({}), "agent", false, "", "").unwrap();
+        s.make("p:k", "".into(), VERBS.into(), json!({}), "agent", false, "", "").unwrap();
         drop(s);
         let s = Store::open(dir.path()).unwrap();
         assert!(s.get("j").is_ok() && s.get("p:k").is_ok());
@@ -2376,17 +3191,5 @@ mod tests {
             let message = error.to_string();
             assert!(message.contains(file.to_str().unwrap()) && message.contains(&format!("{bad:?}")), "{message}");
         }
-    }
-
-    #[test]
-    fn jellies_survive_a_restart() {
-        let (dir, mut s) = store();
-        s.create("j", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
-        s.call("j", "label", json!({"id": "a", "value": "pass"}), "person").unwrap();
-        drop(s);
-        let mut s = Store::open(dir.path()).unwrap();
-        assert_eq!(s.get("j").unwrap().state, json!({"labels": {"a": "pass"}}));
-        s.undo("j", "person").unwrap();
-        assert_eq!(s.get("j").unwrap().state, json!({"labels": {}}), "undo history is saved too");
     }
 }

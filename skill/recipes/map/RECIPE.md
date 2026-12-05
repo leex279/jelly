@@ -6,10 +6,9 @@ there, what talks to what, and what happens when…?" The person walks a path
 through the picture instead of reading a description of it.
 
 ```bash
-cp -r <skill>/recipes/map /tmp/map            # then write your own state.json there
-jelly new map --from /tmp/map --about "How <the system> works"
-jelly see map                                 # fix every `!` and `error` line first
-jelly focus map
+# Write your own state.json. To change the view or verbs: jelly recipes map --out DIR
+jelly make map --recipe map --state state.json --about "How <the system> works"
+jelly look map                                # fix every `!` and `error` line; look again on a `failed` one
 ```
 
 The example `state.json` and `assets/` are a real map: jelly itself, with two
@@ -40,7 +39,7 @@ something else: columns instead of rows, a timeline, numbers on the wires.
   not every module. One box per thing that has a name people already use.
 - **Layers are a story.** Order them so most wires run downward and neighbours sit
   near each other; reorder the nodes in a layer until the long wires are few.
-  Look at a screenshot before you show it (`jelly see map --png`).
+  Look at a screenshot before you show it (`jelly look map`).
 - **A trace is the reason to open this.** Give at least one: a real path a real
   action takes, eight to fifteen steps, one short line each. Step through it
   yourself in the code while you write it. Where two steps have no wire between
@@ -53,23 +52,28 @@ something else: columns instead of rows, a timeline, numbers on the wires.
 - **Say what is risky.** `risk` is where you put the invariant that breaks things
   when ignored. It shows as a warning on the node.
 - **Ask on the node.** `jelly ask map "…" --option … --recommend … --at "#n-<node id>"`
-  puts the question under that node's row, and a `?` on the node.
+  pins the question to that node.
 
 ## Hearing them and answering
 
-The person taps boxes, walks traces and reacts. It arrives in `jelly inbox` as
+The person taps boxes, walks traces and reacts. It arrives in `jelly hear` as
 `flag` (`wrong`, `more` or `careful`, on a node, with a note), `unflag`, and
-`understood` (they reached the end of a trace and it made sense).
+`understood` (they reached the end of a trace and it made sense). Each of those
+calls and each comment adds one to the count on Send. The open node, the trace
+being walked and the step it is on, and the overlay switch are looking around: they
+stay in the page and call no verb, and a `jelly shape` with a new view starts
+the person at the whole map again. Keep them out of verbs when you change the
+view, or call such a verb with `{ quiet: true }`.
 
 ```bash
 # "This is wrong": check the code. If they are right, fix the node as you answer.
-jelly call map answer '{"flag":"f1","note":"You are right: browsers use the WebSocket.","fix":{"what":"…"}}'
+jelly do map answer '{"flag":"f1","note":"You are right: browsers use the WebSocket.","fix":{"what":"…"}}'
 # "Tell me more" or "Careful here": answer in a line or two, or add a trace that shows it.
-jelly call map answer '{"flag":"f2","note":"Each call gets a fresh engine, so nothing leaks between verbs."}'
-jelly call map add_trace @trace.json     # {"id","title","steps":[{"at","say","cite","show"}]}
+jelly do map answer '{"flag":"f2","note":"Each call gets a fresh engine, so nothing leaks between verbs."}'
+jelly do map add_trace @trace.json     # {"id","title","steps":[{"at","say","cite","show"}]}
 # Lay a planned change over the map, or take it off.
-jelly call map touch '{"title":"Per-agent inbox cursors","note":"…","nodes":[{"id":"cli","note":"…"}]}'
-jelly call map untouch
+jelly do map touch '{"title":"Per-agent inbox cursors","note":"…","nodes":[{"id":"cli","note":"…"}]}'
+jelly do map untouch
 ```
 
 New boxes, wires and layers go in with `jelly set map --at /nodes/- '{…}'`. A

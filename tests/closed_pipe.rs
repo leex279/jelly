@@ -1,3 +1,6 @@
+mod common;
+
+use common::{closed_pipe, served_url};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::{Child, Command, Output, Stdio};
@@ -7,10 +10,8 @@ use std::time::{Duration, Instant};
 
 const LIMIT: Duration = Duration::from_secs(10);
 
-fn closed_pipe() -> Stdio {
-    let (reader, writer) = std::io::pipe().unwrap();
-    drop(reader);
-    writer.into()
+fn spawn(cmd: &mut Command) -> Process {
+    Process(common::spawn(cmd))
 }
 
 struct Process(Child);
@@ -49,7 +50,7 @@ impl Drop for Process {
 }
 
 fn command(url: &str, args: &[&str]) -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_jelly"));
+    let mut cmd = common::jelly();
     cmd.args(["--url", url, "--project", ""])
         .args(args)
         .env("RUST_BACKTRACE", "1")
@@ -66,6 +67,8 @@ struct Request {
 }
 impl Request {
     fn read(stream: TcpStream) -> Self {
+        // macOS hands back accepted sockets in the listener's nonblocking mode.
+        stream.set_nonblocking(false).unwrap();
         stream.set_read_timeout(Some(LIMIT)).unwrap();
         stream.set_write_timeout(Some(LIMIT)).unwrap();
         let mut input = BufReader::new(stream);
@@ -144,7 +147,7 @@ fn list_and_json_and_help_exit_quietly_with_a_closed_reader() {
             if closed {
                 cmd.stdout(closed_pipe());
             }
-            let mut child = Process(cmd.spawn().unwrap());
+            let mut child = spawn(&mut cmd);
             let mut req = fixture.request();
             assert_eq!(req.path, "/api/jellies");
             req.reply(
@@ -170,13 +173,7 @@ fn list_and_json_and_help_exit_quietly_with_a_closed_reader() {
             }
         }
     }
-    Process(
-        command(&fixture.url, &["--help"])
-            .stdout(closed_pipe())
-            .spawn()
-            .unwrap(),
-    )
-    .quiet();
+    spawn(command(&fixture.url, &["--help"]).stdout(closed_pipe())).quiet();
 }
 
 #[test]
@@ -199,20 +196,20 @@ fn creation_and_asset_uploads_finish_before_output() {
         for closed in [false, true] {
             let mut cmd = command(&fixture.url, &[]);
             if new {
-                cmd.args(["new", "probe:x", "--from"]).arg(dir.path());
+                cmd.args(["make", "probe:x", "--from"]).arg(dir.path());
             } else {
                 cmd.args(["asset", "probe:x"]).args(&files);
             }
             if closed {
                 cmd.stdout(closed_pipe());
             }
-            let mut child = Process(cmd.spawn().unwrap());
+            let mut child = spawn(&mut cmd);
             if new {
                 let mut req = fixture.request();
                 assert_eq!((&*req.method, &*req.path), ("POST", "/api/jellies"));
                 let body: serde_json::Value = serde_json::from_slice(&req.body).unwrap();
                 assert_eq!(body["name"], "probe:x");
-                req.reply(r#"{"jelly":"probe:x","version":1,"seq":1,"kind":"new"}"#);
+                req.reply(r#"{"jelly":"probe:x","version":1,"seq":1,"kind":"make"}"#);
             }
             for file in &files {
                 let name = file.file_name().unwrap().to_str().unwrap();
@@ -241,17 +238,12 @@ fn creation_and_asset_uploads_finish_before_output() {
 
 #[test]
 fn streams_exit_at_the_failed_write_without_waiting_for_eof() {
-    for cmd in ["events", "watch", "wait"] {
+    {
         let fixture = Fixture::new();
-        let mut child = Process(
-            command(&fixture.url, &[cmd])
-                .stdout(closed_pipe())
-                .spawn()
-                .unwrap(),
-        );
+        let mut child = spawn(command(&fixture.url, &["events"]).stdout(closed_pipe()));
         let mut req = fixture.request();
         assert_eq!(req.path, "/api/events");
-        write!(req.stream, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: {{\"seq\":1,\"at_ms\":1,\"kind\":\"call\",\"version\":1,\"view_rev\":1,\"by\":\"person\",\"jelly\":\"probe:x\",\"state\":{{}}}}\n\n").unwrap();
+        write!(req.stream, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: {{\"seq\":1,\"at_ms\":1,\"kind\":\"do\",\"version\":1,\"view_rev\":1,\"by\":\"person\",\"jelly\":\"probe:x\",\"state\":{{}}}}\n\n").unwrap();
         req.stream.flush().unwrap();
         child.quiet(); // req keeps the stream open until after the child exits
     }
@@ -265,15 +257,10 @@ fn dev_stops_before_watching_or_after_a_complete_reshape() {
     std::fs::write(&view, "before").unwrap();
     let mut cmd = command(&fixture.url, &["dev", "probe:x"]);
     cmd.arg(dir.path()).stdout(closed_pipe());
-    Process(cmd.spawn().unwrap()).quiet();
+    spawn(&mut cmd).quiet();
     fixture.no_request();
 
-    let mut child = Process(
-        command(&fixture.url, &["dev", "probe:x"])
-            .arg(dir.path())
-            .spawn()
-            .unwrap(),
-    );
+    let mut child = spawn(command(&fixture.url, &["dev", "probe:x"]).arg(dir.path()));
     let pipe = child.0.stdout.take().unwrap();
     let (sent, received) = mpsc::channel();
     let reading = thread::spawn(move || {
@@ -296,7 +283,7 @@ fn dev_stops_before_watching_or_after_a_complete_reshape() {
     let mut req = fixture.request();
     assert_eq!(
         (&*req.method, &*req.path),
-        ("POST", "/api/jellies/probe:x/reshape")
+        ("POST", "/api/jellies/probe:x/shape")
     );
     let body: serde_json::Value = serde_json::from_slice(&req.body).unwrap();
     assert_eq!(body["view"], "after");
@@ -308,12 +295,7 @@ fn dev_stops_before_watching_or_after_a_complete_reshape() {
 #[test]
 fn domain_errors_stay_errors_with_closed_stdout() {
     let fixture = Fixture::new();
-    let mut child = Process(
-        command(&fixture.url, &["ls", "--all"])
-            .stdout(closed_pipe())
-            .spawn()
-            .unwrap(),
-    );
+    let mut child = spawn(command(&fixture.url, &["ls", "--all"]).stdout(closed_pipe()));
     let mut req = fixture.request();
     write!(req.stream, "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 16\r\nConnection: close\r\n\r\n{{\"error\":\"oops\"}}").unwrap();
     let out = child.finish();
@@ -324,22 +306,16 @@ fn domain_errors_stay_errors_with_closed_stdout() {
 #[test]
 fn serve_keeps_serving_with_closed_stdout() {
     let dir = tempfile::tempdir().unwrap();
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    drop(listener);
-    let mut child = Process(
-        command(
-            "http://unused",
-            &["serve", "--port", &port.to_string(), "--home"],
-        )
-        .arg(dir.path())
-        .stdout(closed_pipe())
-        .spawn()
-        .unwrap(),
+    // Port 0, not a freed probe port: a parallel test's fixture could take that port first.
+    let mut child = spawn(
+        command("http://unused", &["serve", "--port", "0", "--home"])
+            .arg(dir.path())
+            .stdout(closed_pipe()),
     );
+    let url = served_url(&mut child.0);
     let until = Instant::now() + LIMIT;
     loop {
-        if let Ok(resp) = ureq::get(&format!("http://127.0.0.1:{port}/api/jellies"))
+        if let Ok(resp) = ureq::get(&format!("{url}/api/jellies"))
             .timeout(Duration::from_secs(1))
             .call()
         {
@@ -355,18 +331,11 @@ fn serve_keeps_serving_with_closed_stdout() {
 #[test]
 fn wait_retains_its_timeout_exit_with_closed_stdout() {
     let fixture = Fixture::new();
-    let mut child = Process(
-        command(&fixture.url, &["wait", "--timeout", "1"])
-            .stdout(closed_pipe())
-            .spawn()
-            .unwrap(),
-    );
+    let mut child = spawn(command(&fixture.url, &["hear", "--wait", "--every", "--timeout", "1"]).stdout(closed_pipe()));
     let mut req = fixture.request();
-    write!(
-        req.stream,
-        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"
-    )
-    .unwrap();
+    assert_eq!(req.path, "/api/wait?by=agent&timeout=1&every=true");
+    // The daemon's answer when nobody acted in time.
+    write!(req.stream, "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n").unwrap();
     req.stream.flush().unwrap();
     let out = child.finish();
     assert_eq!(out.status.code(), Some(2), "{out:?}");
@@ -382,12 +351,7 @@ fn non_broken_pipe_stdout_failure_exits_with_a_diagnostic() {
     let mut stdout = std::fs::File::from(fd);
     let error = stdout.write_all(b"probe").unwrap_err();
     assert_ne!(error.kind(), std::io::ErrorKind::BrokenPipe);
-    let mut child = Process(
-        command(&fixture.url, &["ls", "--all"])
-            .stdout(stdout)
-            .spawn()
-            .unwrap(),
-    );
+    let mut child = spawn(command(&fixture.url, &["ls", "--all"]).stdout(stdout));
     let mut req = fixture.request();
     assert_eq!(req.path, "/api/jellies");
     req.reply(r#"[{"name":"probe:first","version":1}]"#);
@@ -400,22 +364,22 @@ fn non_broken_pipe_stdout_failure_exits_with_a_diagnostic() {
 fn replay_wait_and_spec_ask_exit_quietly_with_a_closed_reader() {
     for json in [false, true] {
         let fixture = Fixture::new();
-        let mut args = vec!["wait", "probe:x", "--since", "seq:1"];
+        let mut args = vec!["hear", "--wait", "--every", "probe:x", "--since", "seq:1"];
         if json { args.push("--json"); }
-        let mut child = Process(command(&fixture.url, &args).stdout(closed_pipe()).spawn().unwrap());
+        let mut child = spawn(command(&fixture.url, &args).stdout(closed_pipe()));
         let mut req = fixture.request();
         assert_eq!(req.method, "GET");
-        assert_eq!(req.path, "/api/wait?since=1&by=agent&jelly=probe%3Ax");
-        req.reply(r#"{"seq":2,"at_ms":1,"kind":"call","version":2,"view_rev":1,"by":"person","jelly":"probe:x"}"#);
+        assert_eq!(req.path, "/api/wait?by=agent&since=1&jelly=probe%3Ax&every=true");
+        req.reply(r#"{"seq":2,"at_ms":1,"kind":"do","version":2,"view_rev":1,"by":"person","jelly":"probe:x"}"#);
         child.quiet();
 
         let spec = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(spec.path(), r#"{"question":"Which?","options":[{"id":"a","label":"A"}]}"#).unwrap();
         let mut args = vec!["ask", "probe:x", "--spec", spec.path().to_str().unwrap()];
         if json { args.push("--json"); }
-        let mut child = Process(command(&fixture.url, &args).stdout(closed_pipe()).spawn().unwrap());
+        let mut child = spawn(command(&fixture.url, &args).stdout(closed_pipe()));
         let mut req = fixture.request();
-        assert_eq!((&*req.method, &*req.path), ("POST", "/api/jellies/probe:x/ask"));
+        assert_eq!((&*req.method, &*req.path), ("POST", "/api/jellies/probe:x/asks/round"));
         req.reply(r#"{"jelly":"probe:x","seq":3,"state":{"round":1}}"#);
         child.quiet();
     }

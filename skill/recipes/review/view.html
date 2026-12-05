@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html class="jy">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,16 +8,16 @@
   /* Plain on purpose. With a DESIGN.md in the project its tokens take over. */
   :root {
     --jelly-comment-inset: auto 10px 78px auto;
-    --bg: #fbfaf8; --card: #fff; --ink: #1f1a1d; --ink-2: #4c4449; --muted: #857b81; --line: #e8e2e4; --soft: #f4f0f1;
-    --accent: var(--color-primary, #c8255d); --r: var(--rounded-md, 14px);
-    --good: #2f9a4c; --good-soft: #e3f3e6; --warn: #c98a00; --warn-soft: #fff1c7; --bad: #c9392f; --idle: #b9b0b5;
+    --bg: var(--jy-page); --card: var(--jy-card); --ink: var(--jy-ink); --ink-2: var(--jy-ink-2); --muted: var(--jy-muted); --line: var(--jy-line); --soft: var(--jy-soft);
+    --accent: var(--jy-action); --accent-ink: var(--jy-brand-text); --r: 14px;
+    --good: var(--jy-good); --good-soft: var(--jy-good-soft); --warn: var(--jy-warn); --warn-soft: var(--jy-warn-soft); --bad: var(--jy-bad); --idle: var(--jy-idle);
+    --on: #fff;
     --term: #17141c; --term-ink: #e9e4ee; --add: #e6f6e9; --del: #fdeceb; --hunk: #eef1f8;
     color-scheme: light;
     font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
   @media (prefers-color-scheme: dark) { :root {
-    --bg: #15131a; --card: #1e1b25; --ink: #f1ecf4; --ink-2: #d2c9d8; --muted: #a096aa; --line: #322c3d; --soft: #262130;
-    --good: #5fcf80; --good-soft: #1d3324; --warn: #ffcf3f; --warn-soft: #3a3014; --bad: #ff7a70; --idle: #5a5266;
+    --on: #15131a;
     --term: #0d0b11; --add: #17301e; --del: #3a1c1c; --hunk: #22263a;
     color-scheme: dark;
   } }
@@ -38,13 +38,13 @@
   .node { all: unset; box-sizing: border-box; cursor: pointer; display: flex; gap: 10px; align-items: center; padding: 9px 12px; border-radius: var(--r);
     background: var(--card); border: 1.5px solid var(--line); border-left: 6px solid var(--c, var(--idle)); font-size: 14px; line-height: 1.3; }
   .node.on { border-color: var(--c, var(--ink)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c, var(--ink)) 22%, transparent); }
-  .node .dot { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 13px -apple-system, sans-serif; color: #fff; background: var(--c, var(--idle)); }
+  .node .dot { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 13px -apple-system, sans-serif; color: var(--c-on, var(--on)); background: var(--c, var(--idle)); }
   .node .t { flex: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .node .n { font: 12px ui-monospace, Menlo, monospace; color: var(--muted); white-space: nowrap; }
   .node .q { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #fff; font: 700 12px -apple-system, sans-serif; display: grid; place-items: center; }
-  .open { --c: var(--accent); } .approved { --c: var(--good); } .change, .question { --c: var(--warn); } .mech { --c: var(--idle); }
-  .seen, .tested { --c: var(--good); } .unverified { --c: var(--warn); }
-  .node.gap { border-style: dashed; cursor: default; --c: var(--warn); } .node.gap.outside { --c: var(--bad); }
+  .open { --c: var(--accent); --c-on: #fff; } .approved { --c: var(--good); } .change, .question { --c: var(--warn); --c-on: #1f1a1d; } .mech { --c: var(--idle); --c-on: var(--ink); }
+  .seen, .tested { --c: var(--good); } .unverified { --c: var(--warn); --c-on: #1f1a1d; } .fails { --c: var(--bad); --c-on: var(--on); }
+  .node.gap { border-style: dashed; cursor: default; --c: var(--warn); --c-on: #1f1a1d; } .node.gap.outside, .node.gap.regression { --c: var(--bad); --c-on: var(--on); }
 
   /* Every changed line, as one bar: a segment per change, red for lines in none. */
   #lines { margin-top: 18px; }
@@ -62,7 +62,7 @@
   .crumbs .nav { margin-left: auto; display: flex; gap: 6px; }
   .crumbs .nav button { width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--card); font-size: 16px; line-height: 1; }
   .chip { font: 600 11.5px -apple-system, sans-serif; padding: 2px 8px; border-radius: 99px; background: var(--soft); color: var(--ink-2); white-space: nowrap; }
-  .chip.high { background: var(--bad); color: #fff; } .chip.medium { background: var(--warn-soft); color: var(--ink); } .chip.low { background: var(--good-soft); color: var(--ink); }
+  .chip.high { background: var(--bad); color: var(--on); } .chip.medium { background: var(--warn-soft); color: var(--ink); } .chip.low { background: var(--good-soft); color: var(--ink); }
   .card h2 { margin: 8px 0 0; font-size: 21px; line-height: 1.25; letter-spacing: -.01em; }
   .why { margin: 4px 0 0; color: var(--ink-2); }
 
@@ -70,8 +70,8 @@
   .hero.one { grid-template-columns: 1fr; }
   .pane { min-width: 0; border-radius: 10px; overflow: hidden; border: 2px solid var(--idle); background: var(--term); }
   .pane.after { border-color: var(--good); }
-  .pane > b { display: block; font: 600 11px ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; padding: 5px 10px; background: var(--idle); color: #fff; }
-  .pane.after > b { background: var(--good); }
+  .pane > b { display: block; font: 600 11px ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; padding: 5px 10px; background: var(--idle); color: var(--ink); }
+  .pane.after > b { background: var(--good); color: var(--on); }
   .pane pre { margin: 0; padding: 12px; color: var(--term-ink); white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.55 ui-monospace, Menlo, monospace; }
   .pane pre .p { opacity: .55; }
   .pane iframe { display: block; width: 100%; height: 260px; border: 0; background: #fff; }
@@ -97,11 +97,11 @@
   .said { padding: 8px 12px; border-radius: 12px 12px 12px 2px; background: var(--warn-soft); max-width: 85%; }
   .said.agent { background: var(--soft); border-radius: 12px 12px 2px 12px; justify-self: end; }
   .said b { font-size: 11.5px; display: block; color: var(--muted); } .said span { white-space: pre-wrap; }
-  .since { margin-top: 14px; font: 600 11px ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  .since { margin-top: 14px; font: 600 11px ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-ink); }
 
   .act { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; align-items: center; }
   .act button { border: 1.5px solid var(--line); background: var(--card); border-radius: 12px; padding: 10px 18px; font-weight: 600; }
-  .act button.yes, .compose button, #go button { background: var(--good); border-color: var(--good); color: #fff; }
+  .act button.yes, .compose button, #go button { background: var(--good); border-color: var(--good); color: var(--on); }
   .act .verdict { font-weight: 700; color: var(--good); font-size: 16px; }
   .act .undo { border: 0; background: none; color: var(--muted); font-weight: 500; padding: 10px 4px; text-decoration: underline; }
   .compose { display: flex; gap: 8px; margin-top: 10px; align-items: flex-end; }
@@ -137,9 +137,9 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const STATUS = { seen: "Seen working", tested: "Covered by a test", unverified: "Not verified" };
-const MARK = { seen: "✓", tested: "✓", unverified: "?", approved: "✓", change: "↩", question: "?", open: "", mech: "" };
-const KIND = { skipped: "Skipped", unverified: "Not verified", outside: "Outside your ask" };
+const STATUS = { seen: "Seen working", tested: "Covered by a test", unverified: "Not verified", fails: "Checked: it fails" };
+const MARK = { seen: "✓", tested: "✓", unverified: "?", fails: "✕", approved: "✓", change: "↩", question: "?", open: "", mech: "" };
+const KIND = { skipped: "Skipped", unverified: "Not verified", outside: "Outside your ask", regression: "Broke" };
 
 // Changed lines in a unified diff: + and - lines, not the file headers.
 const count = (diff, sign) => String(diff || "").split("\n").filter((l) => l[0] === sign && !/^(\+\+\+|---)( |$)/.test(l)).length;
@@ -149,10 +149,10 @@ const diffHtml = (diff, id) => `<pre class="diff">${String(diff || "").replace(/
   return `<span id="${id}-L${i + 1}"${c ? ` class="${c}"` : ""}>${esc(l) || " "}</span>`;
 }).join("")}</pre>`;
 const term = (text) => esc(text).split("\n").map((l) => (l.startsWith("$ ") ? `<span class="p">$</span>${l.slice(1)}` : l)).join("\n");
-const who = (by) => (by === "person" ? "You" : by);
+const who = (by) => (by === jelly.person.by ? "You" : jelly.who(by));
 const st = (g) => g.verdict?.kind || (g.mechanical ? "mech" : "open");
 const serves = (g) => [].concat(g.outcome || []); // one outcome id, or several
-const asksAt = (g) => (jelly.itemsAt?.(`#g-${g.id}`) || []).filter((a) => !a.answer).length;
+const asksAt = (g) => jelly.person.asks.filter((a) => a.anchor?.selector === `#g-${g.id}` && !a.answer && !a.unasked).length;
 
 // What is only on this screen: what is on the stage, and which composer is open.
 let sel = null;       // "g:<id>" or "o:<id>"
@@ -227,7 +227,7 @@ function render(state) {
 
   $("outs").innerHTML = `<small>You asked for</small>` + outcomes.map((o) => `<button class="node ${esc(o.status)}${sel === `o:${o.id}` ? " on" : ""}" data-sel="o:${esc(o.id)}" data-node="o:${esc(o.id)}" title="${STATUS[o.status] || ""}">
       <span class="dot">${MARK[o.status] ?? ""}</span><span class="t">${esc(o.text)}</span></button>`).join("")
-    + (state.not_done || []).filter((n) => n.kind !== "outside" || !/^none\b/i.test(n.text)).map((n, i) => `<div class="node gap ${esc(n.kind)}" id="nd-${i}" title="${KIND[n.kind] || ""}"><span class="dot">${n.kind === "outside" ? "!" : "–"}</span><span class="t"><b>${KIND[n.kind] || esc(n.kind)}.</b> ${esc(n.text)}</span></div>`).join("");
+    + (state.not_done || []).filter((n) => n.kind !== "outside" || !/^none\b/i.test(n.text)).map((n, i) => `<div class="node gap ${esc(n.kind)}" id="nd-${i}" title="${KIND[n.kind] || ""}"><span class="dot">${n.kind === "outside" || n.kind === "regression" ? "!" : "–"}</span><span class="t"><b>${KIND[n.kind] || esc(n.kind)}.</b> ${esc(n.text)}</span></div>`).join("");
   $("blocks").innerHTML = `<small>What changed</small>` + groups.map((g) => { const q = asksAt(g); return `<button class="node ${st(g)}${sel === `g:${g.id}` ? " on" : ""}" data-sel="g:${esc(g.id)}" data-node="g:${esc(g.id)}" data-for="${esc(serves(g).join(" "))}" style="min-height:${Math.min(96, 44 + changed(g.diff) * 3)}px">
       <span class="dot">${MARK[st(g)]}</span><span class="t">${esc(g.intent)}</span>${q ? `<span class="q" title="The agent asks you something here">?</span>` : ""}<span class="n">${changed(g.diff)}</span></button>`; }).join("");
 
@@ -243,7 +243,7 @@ function render(state) {
     + outcomes.filter((o) => sel === `o:${o.id}`).map((o) => `<div class="slide">${outcomeCard(o, state)}</div>`).join("");
 
   const done = groups.filter(approved).length, all = groups.length > 0 && done === groups.length;
-  const asks = (jelly.attention || []).length, waiting = groups.length - done;
+  const asks = jelly.person.asks.filter((a) => !a.answer && !a.unasked).length, waiting = groups.length - done;
   const C = 2 * Math.PI * 16, part = groups.length ? done / groups.length : 0;
   const head = state.applied ? "Done" : state.go ? "You said go" : all ? "Everything is approved" : `${waiting} to go${asks ? ` · ${asks} question${asks === 1 ? "" : "s"}` : ""}`;
   const sub = state.applied ? state.applied.note : state.go ? `${state.next || ""}: the agent is on it` : `Then: ${state.next || ""}`;
@@ -285,13 +285,13 @@ document.addEventListener("click", (e) => {
   if (!b) return;
   if (b.dataset.sel) { sel = b.dataset.sel; composing = null; render(jelly.state); return $("stage").scrollIntoView({ block: "nearest", behavior: "smooth" }); }
   if (b.dataset.step) return step(+b.dataset.step);
-  if (b.id === "go-btn") return jelly.call("go").catch(fail);
+  if (b.id === "go-btn") return jelly.do("go").catch(fail);
   const group = b.closest("[data-group]")?.dataset.group;
   if (!group) return;
   if (b.dataset.do) {
     composing = null;
     // Approving moves on to the next change that still needs them.
-    return jelly.call(b.dataset.do, { group }).then(() => { if (b.dataset.do === "approve") { sel = null; render(jelly.state); } }, fail);
+    return jelly.do(b.dataset.do, { group }).then(() => { if (b.dataset.do === "approve") { sel = null; render(jelly.state); } }, fail);
   }
   if (b.dataset.open) {
     composing = composing?.group === group && composing.kind === b.dataset.open ? null : { group, kind: b.dataset.open };
@@ -299,7 +299,7 @@ document.addEventListener("click", (e) => {
     return $(`g-${group}-note`)?.focus();
   }
   if (b.dataset.send) {
-    return jelly.call(b.dataset.send === "question" ? "question" : "push_back", { group, note: $(`g-${group}-note`).value }).then(() => { composing = null; render(jelly.state); }, fail);
+    return jelly.do(b.dataset.send === "question" ? "question" : "push_back", { group, note: $(`g-${group}-note`).value }).then(() => { composing = null; render(jelly.state); }, fail);
   }
 });
 document.addEventListener("input", (e) => { if (e.target.matches(".wipe input")) e.target.parentElement.style.setProperty("--w", e.target.value + "%"); });
@@ -312,15 +312,8 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "ArrowLeft") step(-1);
 });
 
-// The project's DESIGN.md tokens, when this is served by the daemon.
-if (location.protocol.startsWith("http") && jelly.name.includes(":")) {
-  const l = document.createElement("link");
-  l.rel = "stylesheet"; l.href = `/p/${encodeURIComponent(jelly.name.split(":")[0])}/design.css`;
-  l.onerror = () => l.remove();
-  document.head.appendChild(l);
-}
 jelly.onState(render);
-jelly.onAttention?.(() => render(jelly.state));
+jelly.person.onAsk(() => render(jelly.state));
 // The whole diff is an asset, outside state: `jelly asset review full.diff`.
 fetch("assets/full.diff").then((r) => (r.ok ? r.text() : null), () => null).then((t) => { wholeDiff = t || false; render(jelly.state); });
 </script>

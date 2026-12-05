@@ -1,23 +1,21 @@
 <!doctype html>
-<html>
+<html class="jy">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="jelly-attention" content="inline">
 <title>ask</title>
 <style>
   /* Berry by day, Night jelly by night: jelly's own colours. */
   :root {
-    --bg: #fff8f3; --card: #ffffff; --ink: #2a1620; --ink-2: #4a3340; --muted: #8a6b78; --line: #f0dfe5; --line-2: #e2c6d1; --soft: #fdf0f4;
-    --accent: #c8255d; --accent-2: #e8336f; --accent-soft: #ffe1ec; --accent-line: #f5b8cd; --sun-soft: #fff1c7; --sun-ink: #6b4700;
-    --good: #2f7d3b; --good-soft: #e3f3e6; --bad: #b8382f; --stage: #2a1620; --stage-ink: #fff4f8;
+    --bg: var(--jy-page); --card: var(--jy-card); --ink: var(--jy-ink); --ink-2: var(--jy-ink-2); --muted: var(--jy-muted); --line: var(--jy-line); --line-2: var(--jy-line-2); --soft: var(--jy-soft);
+    --accent: var(--jy-brand-text); --accent-2: var(--jy-action); --accent-soft: var(--jy-brand-soft); --accent-line: #f5b8cd; --sun-soft: var(--jy-sun-soft); --sun-ink: #6b4700;
+    --good: var(--jy-good); --good-soft: var(--jy-good-soft); --bad: var(--jy-bad); --stage: #2a1620; --stage-ink: #fff4f8;
     color-scheme: light;
     font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
   @media (prefers-color-scheme: dark) { :root {
-    --bg: #14111c; --card: #1d1928; --ink: #f1ecf7; --ink-2: #d6cde4; --muted: #a79dbb; --line: #2e2740; --line-2: #3d3454; --soft: #241f31;
-    --accent: #ff6b9b; --accent-2: #ff4f8b; --accent-soft: #3a1e2e; --accent-line: #6b2f4a; --sun-soft: #3a3014; --sun-ink: #ffcf3f;
-    --good: #6fd38a; --good-soft: #1d3324; --bad: #ff7a70; --stage: #0e0c14; --stage-ink: #f1ecf7;
+    --accent-line: #6b2f4a; --sun-ink: #ffcf3f;
+    --stage: #0e0c14; --stage-ink: #f1ecf7;
     color-scheme: dark;
   } }
   * { box-sizing: border-box; }
@@ -120,19 +118,20 @@
   <div id="past"></div>
 </div>
 <script>
-// The questions are attention items on this jelly (made by `jelly ask --spec`).
-// Answering one calls jelly.answer: an option, words, or both.
+// The questions are asks on this jelly (made by `jelly ask --spec`). This view
+// draws each one itself, so its section carries `data-ask`. Answering calls
+// jelly.person.answer: an option, words, or both.
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const L = (i) => String.fromCharCode(65 + i);
 const qid = (a) => a.anchor?.selector?.replace(/^#q-/, "") ?? a.id;
-jelly.onAttend(() => document.documentElement.style.setProperty("--bar-height", `${$("bar").offsetHeight}px`));
+jelly.person.onOpen(() => document.documentElement.style.setProperty("--bar-height", `${$("bar").offsetHeight}px`));
 const big = new Set(); // previews opened large are rendered once
 const drafts = {};     // unsent note text per question, kept across re-renders
 
 function current() {
   const g = `round-${jelly.state.round || 1}`;
-  return jelly.items.filter((a) => a.group === g && !a.withdrawn);
+  return jelly.person.asks.filter((a) => a.group === g && !a.unasked);
 }
 
 function render() {
@@ -155,16 +154,20 @@ function render() {
   renderPast();
 }
 
+// "You" for this browser, else the person's or agent's name.
+const Who = (by) => (by === jelly.person.by ? "You" : jelly.who(by));
+
 function question(a, i) {
   const ans = a.answer;
   const picked = ans?.option;
   const rec = a.options.find((o) => o.id === a.recommend);
-  const state = !ans ? "not answered" : picked ? `You picked ${L(a.options.findIndex((o) => o.id === picked))}` : "Answered in words";
-  return `<section class="q ${ans ? "answered" : ""}" id="q-${esc(qid(a))}">
+  const by = ans && Who(ans.by);
+  const state = !ans ? "not answered" : picked ? `${by} picked ${L(a.options.findIndex((o) => o.id === picked))}` : `${by} answered in words`;
+  return `<section class="q ${ans ? "answered" : ""}" id="q-${esc(qid(a))}" data-ask="${esc(a.id)}">
     <div class="qh"><span class="num">${i + 1}</span><div><h2>${esc(a.title)}</h2>${a.context ? `<p class="qc">${esc(a.context)}</p>` : ""}</div><span class="state">${state}</span></div>
     ${rec ? `<div class="rec"><b>${esc(a.by)} recommends ${L(a.options.indexOf(rec))}: ${esc(rec.label)}.</b> <span>${esc(a.why)}</span></div>` : ""}
     ${a.options.length ? `<div class="opts">${a.options.map((o, k) => option(a, o, k)).join("")}</div>` : ""}
-    ${ans?.text ? `<div class="said">You said: ${esc(ans.text)}</div>` : ""}
+    ${ans?.text ? `<div class="said">${esc(by)} said: ${esc(ans.text)}</div>` : ""}
     <div class="note"><textarea data-note="${esc(a.id)}" placeholder="${a.options.length ? "Add context or a condition. Or, if none of these fit, say what would." : "Your answer"}"></textarea><button data-send="${esc(a.id)}">${a.options.length ? (picked ? "Add to answer" : "Answer in words") : "Answer"}</button></div>
   </section>`;
 }
@@ -181,27 +184,27 @@ function option(a, o, k) {
 }
 
 function renderAdded() {
-  const mine = jelly.comments.filter((c) => c.anchor?.selector === "#more");
-  $("added").innerHTML = mine.map((c) => `<div><small>${c.by === "person" ? "you" : esc(c.by)}${c.replies?.length ? " · the agent replied" : ""}</small>${esc(c.text)}${(c.replies || []).map((r) => `<small style="margin-top:6px">${esc(r.by)}</small>${esc(r.text)}`).join("")}</div>`).join("");
+  const mine = jelly.person.comments.filter((c) => c.anchor?.selector === "#more");
+  $("added").innerHTML = mine.map((c) => `<div><small>${esc(jelly.who(c.by))}${c.replies?.length ? " · the agent replied" : ""}</small>${esc(c.text)}${(c.replies || []).map((r) => `<small style="margin-top:6px">${esc(r.by)}</small>${esc(r.text)}`).join("")}</div>`).join("");
 }
 
 function renderPast() {
   const g = `round-${jelly.state.round || 1}`;
-  const old = jelly.items.filter((a) => a.group && a.group !== g);
+  const old = jelly.person.asks.filter((a) => a.group && a.group !== g);
   $("past").innerHTML = old.length ? `<details class="past"><summary>Earlier rounds (${old.length} questions)</summary>${old.map((a) => {
     const o = a.options.find((x) => x.id === a.answer?.option);
-    return `<div class="row"><b>${esc(a.title)}</b> · ${a.withdrawn ? "replaced by a newer round" : a.answer ? `${o ? esc(o.label) : "answered in words"}${a.answer.text ? `: “${esc(a.answer.text)}”` : ""}` : "not answered"}</div>`;
+    return `<div class="row"><b>${esc(a.title)}</b> · ${a.unasked ? "replaced by a newer round" : a.answer ? `${o ? esc(o.label) : "answered in words"}${a.answer.text ? `: “${esc(a.answer.text)}”` : ""}` : "not answered"}</div>`;
   }).join("")}</details>` : "";
 }
 
-function find(id) { return jelly.items.find((a) => a.id === id); }
+function find(id) { return jelly.person.asks.find((a) => a.id === id); }
 document.addEventListener("click", (e) => {
   const p = e.target.closest("[data-pick]");
   if (p) {
     const [id, option] = p.dataset.pick.split("|");
     const text = document.querySelector(`[data-note="${id}"]`)?.value.trim() || find(id)?.answer?.text || "";
     delete drafts[id];
-    return jelly.answer(id, { option, text }).catch((err) => alert(err.message));
+    return jelly.person.answer(id, { option, text }).catch((err) => alert(err.message));
   }
   const s = e.target.closest("[data-send]");
   if (s) {
@@ -210,7 +213,7 @@ document.addEventListener("click", (e) => {
     const option = find(id)?.answer?.option;
     const text = t.value.trim();
     delete drafts[id];
-    return jelly.answer(id, { option, text }).catch((err) => alert(err.message));
+    return jelly.person.answer(id, { option, text }).catch((err) => alert(err.message));
   }
   const b = e.target.closest("[data-big]");
   if (b) {
@@ -236,11 +239,11 @@ addEventListener("keydown", (e) => {
 $("more-send").onclick = () => {
   const t = $("more-text");
   if (!t.value.trim()) return t.focus();
-  jelly.comment({ selector: "#more", quote: "Add a question or context" }, t.value.trim()).then(() => (t.value = ""), (err) => alert(err.message));
+  jelly.person.comment({ selector: "#more", quote: "Add a question or context" }, t.value.trim()).then(() => (t.value = ""), (err) => alert(err.message));
 };
 
 jelly.onState(render);
-jelly.onAttention(render);
+jelly.person.onAsk(render);
 </script>
 </body>
 </html>

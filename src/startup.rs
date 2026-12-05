@@ -27,6 +27,17 @@ pub fn is_default_endpoint(value: &str) -> bool {
         && url.password().is_none()
 }
 
+/// Whether the daemon at `value` is on another machine: its address does not
+/// name this one. The files such a daemon saves are not on this disk.
+pub fn away(value: &str) -> bool {
+    match url::Url::parse(value).ok().as_ref().and_then(url::Url::host) {
+        Some(url::Host::Domain(name)) => !matches!(name, "localhost" | "localhost."),
+        Some(url::Host::Ipv4(ip)) => !ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => !(ip.is_loopback() || ip.to_ipv4_mapped().is_some_and(|ip| ip.is_loopback())),
+        None => false,
+    }
+}
+
 enum Probe {
     Ready,
     Waiting { refused: bool, error: String },
@@ -63,17 +74,22 @@ pub(super) fn ensure_with_timeout(
     if matches!(first, Probe::Ready) {
         return Ok(());
     }
-    let should_spawn = matches!(&first, Probe::Waiting { refused: true, .. });
-    let mut child = if should_spawn {
-        Some(spawn_detached(command).map_err(|e| {
-            format!("cannot start daemon at {url}: {e}; run `jelly serve` for details")
-        })?)
-    } else {
-        None
-    };
+    let mut command = Some(command);
+    let mut spawned = false;
+    let mut child = None;
     let mut exit = None;
     let mut last = first;
     loop {
+        // Start the daemon the first time nothing listens. Not only on the first
+        // probe: a port closed a moment ago can reset that one instead of refusing it.
+        if matches!(&last, Probe::Waiting { refused: true, .. }) {
+            if let Some(command) = command.take() {
+                child = Some(spawn_detached(command).map_err(|e| {
+                    format!("cannot start daemon at {url}: {e}; run `jelly serve` for details")
+                })?);
+                spawned = true;
+            }
+        }
         if let Some(candidate) = child.as_mut() {
             if let Ok(Some(status)) = candidate.try_wait() {
                 exit = Some(status);
@@ -81,7 +97,7 @@ pub(super) fn ensure_with_timeout(
             }
         }
         if matches!(last, Probe::Ready) {
-            if should_spawn && !quiet {
+            if spawned && !quiet {
                 eprintln!("jelly: daemon started at {url}");
             }
             return Ok(());
@@ -139,7 +155,17 @@ pub fn spawn_detached(mut command: Command) -> std::io::Result<Child> {
 
 #[cfg(test)]
 mod tests {
-    use super::is_default_endpoint;
+    use super::{away, is_default_endpoint};
+
+    #[test]
+    fn a_daemon_is_away_when_its_address_names_another_machine() {
+        for url in ["https://mini.example.ts.net", "http://100.64.0.7:7878", "http://[fd7a::1]:7878"] {
+            assert!(away(url), "{url}");
+        }
+        for url in ["http://127.0.0.1:7878", "http://127.0.0.1:7879", "http://localhost:7878", "http://[::1]:7878", "http://[::ffff:127.0.0.1]:7878", "invalid"] {
+            assert!(!away(url), "{url}");
+        }
+    }
 
     #[test]
     fn default_endpoint_aliases_and_other_targets() {

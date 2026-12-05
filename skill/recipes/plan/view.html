@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html class="jy">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,16 +8,16 @@
   /* Plain on purpose. With a DESIGN.md in the project its tokens take over. */
   :root {
     --jelly-comment-inset: auto 10px 78px auto;
-    --bg: #fbfaf8; --card: #fff; --ink: #1f1a1d; --ink-2: #4c4449; --muted: #857b81; --line: #e8e2e4; --soft: #f4f0f1;
-    --accent: var(--color-primary, #c8255d); --r: var(--rounded-md, 14px);
-    --good: #2f9a4c; --good-soft: #e3f3e6; --warn: #c98a00; --warn-soft: #fff1c7; --bad: #c9392f; --bad-soft: #fde7e4; --idle: #b9b0b5;
+    --bg: var(--jy-page); --card: var(--jy-card); --ink: var(--jy-ink); --ink-2: var(--jy-ink-2); --muted: var(--jy-muted); --line: var(--jy-line); --soft: var(--jy-soft);
+    --accent: var(--jy-action); --accent-ink: var(--jy-brand-text); --r: 14px;
+    --good: var(--jy-good); --good-soft: var(--jy-good-soft); --warn: var(--jy-warn); --warn-soft: var(--jy-warn-soft); --bad: var(--jy-bad); --bad-soft: var(--jy-bad-soft); --idle: var(--jy-idle);
+    --on: #fff;
     --term: #17141c; --term-ink: #e9e4ee;
     color-scheme: light;
     font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
   @media (prefers-color-scheme: dark) { :root {
-    --bg: #15131a; --card: #1e1b25; --ink: #f1ecf4; --ink-2: #d2c9d8; --muted: #a096aa; --line: #322c3d; --soft: #262130;
-    --good: #5fcf80; --good-soft: #1d3324; --warn: #ffcf3f; --warn-soft: #3a3014; --bad: #ff7a70; --bad-soft: #3d1f1d; --idle: #5a5266;
+    --on: #15131a;
     --term: #0d0b11;
     color-scheme: dark;
   } }
@@ -30,8 +30,8 @@
   #goal:not(:empty)::before { content: "“"; } #goal:not(:empty)::after { content: "”"; }
 
   /* A step's colour, by where it stands. */
-  .next { --c: var(--idle); } .doing { --c: var(--accent); } .done { --c: var(--good); } .blocked { --c: var(--bad); }
-  .gated { --c: var(--warn); } .vetoed { --c: var(--idle); }
+  .next { --c: var(--idle); --c-on: var(--ink); } .doing { --c: var(--accent); --c-on: #fff; } .done { --c: var(--good); } .blocked { --c: var(--bad); }
+  .gated { --c: var(--warn); --c-on: #1f1a1d; } .vetoed { --c: var(--idle); --c-on: var(--ink); }
 
   /* ---- the whole plan as one bar ---- */
   #bar { display: flex; gap: 3px; height: 14px; margin-top: 18px; }
@@ -60,7 +60,7 @@
   .row.drop-before::before, .row.drop-after::after { content: ""; position: absolute; left: 8px; right: 8px; height: 3px; border-radius: 2px; background: var(--accent); }
   .row.drop-before::before { top: -3px; } .row.drop-after::after { bottom: -3px; }
   .node { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font: 700 12.5px -apple-system, sans-serif; position: relative; z-index: 1;
-    background: var(--c); color: #fff; border: 2px solid var(--c); }
+    background: var(--c); color: var(--c-on, var(--on)); border: 2px solid var(--c); }
   .next .node, .vetoed .node { background: var(--card); color: var(--muted); }
   .next.wait .node { border-style: dashed; }
   .doing .node { animation: alive 1.6s ease-in-out infinite; }
@@ -69,7 +69,7 @@
   .row .t { flex: 1; min-width: 0; padding-top: 3px; line-height: 1.3; }
   .row .t b { font-weight: 600; display: block; } .vetoed .t b { text-decoration: line-through; color: var(--muted); }
   .row .t span { display: block; font-size: 12.5px; color: var(--muted); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .doing .t span { color: var(--accent); font-weight: 600; } .blocked .t span { color: var(--bad); } .gated .t span { color: var(--warn); font-weight: 600; }
+  .doing .t span { color: var(--accent-ink); font-weight: 600; } .blocked .t span { color: var(--bad); } .gated .t span { color: color-mix(in srgb, var(--warn) 70%, var(--ink)); font-weight: 600; }
   .row .badges { display: flex; gap: 4px; padding-top: 5px; }
   .row .q, .row .n { flex: none; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font: 700 11px/18px -apple-system, sans-serif; text-align: center; }
   .row .q { background: var(--accent); color: #fff; } .row .n { background: var(--soft); color: var(--muted); }
@@ -82,7 +82,7 @@
   .crumbs .nav { margin-left: auto; display: flex; gap: 6px; }
   .crumbs .nav button { width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--card); font-size: 16px; line-height: 1; }
   .chip { all: unset; font: 600 11.5px -apple-system, sans-serif; padding: 2px 9px; border-radius: 99px; background: var(--soft); color: var(--ink-2); white-space: nowrap; }
-  button.chip { cursor: pointer; } .chip.st { background: var(--c); color: #fff; } .chip.st.next { color: var(--ink); background: var(--line); } .chip.met { background: var(--good-soft); color: var(--ink); }
+  button.chip { cursor: pointer; } .chip.st { background: var(--c); color: var(--c-on, var(--on)); } .chip.st.next { color: var(--ink); background: var(--line); } .chip.met { background: var(--good-soft); color: var(--ink); }
   .card h2 { margin: 8px 0 0; font-size: 21px; line-height: 1.25; letter-spacing: -.01em; }
   .why { margin: 4px 0 0; color: var(--ink-2); }
   .needs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; font-size: 12.5px; color: var(--muted); }
@@ -97,8 +97,8 @@
   .hero.one { grid-template-columns: 1fr; }
   .pane { min-width: 0; border-radius: 10px; overflow: hidden; border: 2px solid var(--idle); background: var(--term); }
   .pane.after { border-color: var(--good); }
-  .pane > b { display: block; font: 600 11px ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; padding: 5px 10px; background: var(--idle); color: #fff; }
-  .pane.after > b { background: var(--good); }
+  .pane > b { display: block; font: 600 11px ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; padding: 5px 10px; background: var(--idle); color: var(--ink); }
+  .pane.after > b { background: var(--good); color: var(--on); }
   .pane pre { margin: 0; padding: 12px; color: var(--term-ink); white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.55 ui-monospace, Menlo, monospace; }
   .pane pre .p { opacity: .55; }
   .pane iframe { display: block; width: 100%; height: 260px; border: 0; background: #fff; }
@@ -122,7 +122,7 @@
   .act button[disabled] { opacity: .35; cursor: default; }
   .act .sq { width: 42px; padding: 9px 0; text-align: center; }
   .act .sep { flex: 1; }
-  .flag button, .compose button { border: 0; border-radius: 12px; padding: 10px 16px; font-weight: 600; background: var(--good); color: #fff; }
+  .flag button, .compose button { border: 0; border-radius: 12px; padding: 10px 16px; font-weight: 600; background: var(--good); color: var(--on); }
   .compose { display: flex; gap: 8px; margin-top: 10px; align-items: flex-end; }
   .compose textarea { flex: 1; min-height: 46px; font: inherit; color: var(--ink); background: var(--card); border: 1.5px solid var(--line); border-radius: 12px; padding: 9px 11px; resize: vertical; }
   .compose textarea:focus { outline: none; border-color: var(--accent); }
@@ -159,7 +159,7 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const term = (text) => esc(text).split("\n").map((l) => (l.startsWith("$ ") ? `<span class="p">$</span>${l.slice(1)}` : l)).join("\n");
-const who = (by) => (by === "person" ? "You" : by);
+const who = (by) => (by === jelly.person.by ? "You" : jelly.who(by));
 const LOCK = `<svg viewBox="0 0 16 16"><path d="M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7h1zm2 0h4V5a2 2 0 0 0-4 0v2z"/></svg>`;
 const LABEL = { next: "Next", doing: "In progress", done: "Done", blocked: "Blocked", gated: "Waits for you", vetoed: "Vetoed" };
 
@@ -170,7 +170,7 @@ const started = (s) => (s.status || "next") !== "next";
 const steps = () => jelly.state.steps || [];
 const byId = (id) => steps().find((s) => s.id === id);
 const unmet = (s) => (s.needs || []).map(byId).filter((d) => d && d.status !== "done");
-const asksAt = (s) => (jelly.itemsAt?.(`#s-${s.id}`) || []).filter((a) => !a.answer).length;
+const asksAt = (s) => jelly.person.asks.filter((a) => a.anchor?.selector === `#s-${s.id}` && !a.answer && !a.unasked).length;
 const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min` : m < 720 ? `${Math.round(m / 60)} h` : ""; };
 // The same rule the `move` verb enforces, so the buttons only offer what it allows.
 const canMove = (s, d) => {
@@ -213,10 +213,10 @@ function card(s, i, n) {
   const k = st(s), needs = (s.needs || []).map(byId).filter(Boolean);
   const flags = [];
   if (s.vetoed) flags.push(`<div class="flag veto"><div><b>Vetoed by ${esc(who(s.vetoed.by).toLowerCase())}${s.vetoed.stopped ? ", while it was in progress" : ""}</b><span>${esc(s.vetoed.note || "The agent leaves this step alone.")}</span></div><button data-do="unveto">Bring it back</button></div>`);
-  if (s.gate && !s.gate.cleared) flags.push(`<div class="flag gate"><div><b>${s.gate.by === "person" ? "You asked to be checked with before this" : `${esc(s.gate.by)} checks with you before this`}</b><span>${esc(s.gate.note || "The agent will not start it until you clear the gate.")}</span></div><button data-do="clear_gate">Clear the gate</button></div>`);
+  if (s.gate && !s.gate.cleared) flags.push(`<div class="flag gate"><div><b>${jelly.isPerson(s.gate.by) ? `${who(s.gate.by)} asked to be checked with before this` : `${esc(s.gate.by)} checks with you before this`}</b><span>${esc(s.gate.note || "The agent will not start it until you clear the gate.")}</span></div><button data-do="clear_gate">Clear the gate</button></div>`);
   if (s.gate?.cleared) flags.push(`<div class="flag open"><div><span>Gate cleared by ${esc(who(s.gate.cleared.by).toLowerCase())}${s.gate.note ? `: “${esc(s.gate.note)}”` : ""}</span></div></div>`);
   if (k === "blocked") flags.push(`<div class="flag block"><div><b>Blocked</b><span>${esc(s.blocked?.reason || "")}</span></div></div>`);
-  const talk = (s.notes || []).map((m) => `<div class="said${m.by === "person" ? "" : " agent"}"><b>${esc(who(m.by))}</b><span>${esc(m.text)}</span></div>`).join("");
+  const talk = (s.notes || []).map((m) => `<div class="said${jelly.isPerson(m.by) ? "" : " agent"}"><b>${esc(who(m.by))}</b><span>${esc(m.text)}</span></div>`).join("");
   const acts = [];
   if (!started(s)) acts.push(`<button class="sq" data-move="up" aria-label="Move earlier"${canMove(s, -1) ? "" : " disabled"}>↑</button><button class="sq" data-move="down" aria-label="Move later"${canMove(s, 1) ? "" : " disabled"}>↓</button>`);
   if (!started(s) && !gated(s)) acts.push(`<button data-do="gate">Check with me first</button>`);
@@ -260,7 +260,7 @@ function render(state) {
   $("stage").innerHTML = all.map((s, i) => `<div class="slide"${sel === s.id ? "" : " hidden"}>${card(s, i, all.length)}</div>`).join("");
 
   const done = n("done"), live = all.length - n("vetoed"), C = 2 * Math.PI * 16, part = live ? done / live : 0;
-  const asks = (jelly.attention || []).length;
+  const asks = jelly.person.asks.filter((a) => !a.answer && !a.unasked).length;
   const head = state.wrap ? null : all.find(ready) || all.find((s) => st(s) === "blocked") || all.find((s) => st(s) === "doing") || all.find((s) => st(s) === "next" && !unmet(s).length);
   const hk = head ? st(head) : "";
   const line = state.wrap ? ["Finished", state.wrap.text] : !head ? [live && done === live ? "Every step is done" : "Nothing can start", live && done === live ? "" : "The steps left are vetoed or wait on something."]
@@ -298,10 +298,10 @@ document.addEventListener("click", (e) => {
   if (b.dataset.go) return go(+b.dataset.go);
   const step = b.closest("[data-step]")?.dataset.step;
   if (!step) return;
-  if (b.dataset.move) return jelly.call("move", { step, dir: b.dataset.move }).catch(fail);
-  if (b.dataset.do) return jelly.call(b.dataset.do, { step }).catch(fail);
+  if (b.dataset.move) return jelly.do("move", { step, dir: b.dataset.move }).catch(fail);
+  if (b.dataset.do) return jelly.do(b.dataset.do, { step }).catch(fail);
   if (b.dataset.open) { composing = composing === step ? null : step; render(jelly.state); return $(`s-${step}-note`)?.focus(); }
-  if ("send" in b.dataset) return jelly.call("note", { step, text: $(`s-${step}-note`).value }).then(() => { composing = null; render(jelly.state); }, fail);
+  if ("send" in b.dataset) return jelly.do("note", { step, text: $(`s-${step}-note`).value }).then(() => { composing = null; render(jelly.state); }, fail);
 });
 document.addEventListener("input", (e) => { if (e.target.matches(".wipe input")) e.target.parentElement.style.setProperty("--w", e.target.value + "%"); });
 document.addEventListener("keydown", (e) => {
@@ -334,19 +334,12 @@ document.addEventListener("drop", (e) => {
   e.preventDefault();
   const step = dragged, ids = steps().map((s) => s.id), i = ids.indexOf(r.dataset.sel);
   const before = r.classList.contains("drop-before") ? ids[i] : ids[i + 1] ?? null;
-  if (r.dataset.sel !== step && before !== step && ids[ids.indexOf(step) + 1] !== before) jelly.call("move", { step, before }).catch(fail);
+  if (r.dataset.sel !== step && before !== step && ids[ids.indexOf(step) + 1] !== before) jelly.do("move", { step, before }).catch(fail);
 });
 document.addEventListener("dragend", () => { dragged = null; clearDrop(); document.querySelectorAll(".dragging").forEach((r) => r.classList.remove("dragging")); });
 
-// The project's DESIGN.md tokens, when this is served by the daemon.
-if (location.protocol.startsWith("http") && jelly.name.includes(":")) {
-  const l = document.createElement("link");
-  l.rel = "stylesheet"; l.href = `/p/${encodeURIComponent(jelly.name.split(":")[0])}/design.css`;
-  l.onerror = () => l.remove();
-  document.head.appendChild(l);
-}
 jelly.onState(render);
-jelly.onAttention?.(() => render(jelly.state));
+jelly.person.onAsk(() => render(jelly.state));
 </script>
 </body>
 </html>

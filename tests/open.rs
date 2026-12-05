@@ -1,11 +1,19 @@
 #![cfg(any(target_os = "macos", target_os = "linux"))]
 
+mod common;
+use common::Daemon;
+
 use std::os::unix::fs::PermissionsExt;
-use std::process::Command;
 
 #[test]
 fn open_always_prints_the_address_and_reports_browser_failures() {
     let dir = tempfile::tempdir().unwrap();
+    // `open NAME` asks the daemon whether the jelly exists, so it needs one.
+    let daemon = Daemon::start_in(&dir.path().join("home"));
+    let base = daemon.url.clone();
+    ureq::post(&format!("{base}/api/jellies"))
+        .send_json(serde_json::json!({"name": "other:plan", "view": "<p>plan</p>", "verbs": "const verbs = {};", "state": {}, "by": "test"}))
+        .unwrap();
     let opener = dir.path().join(if cfg!(target_os = "macos") {
         "open"
     } else {
@@ -29,11 +37,11 @@ fn open_always_prints_the_address_and_reports_browser_failures() {
             ("", None, "/"),
             ("repro", Some("other:plan"), "/j/other:plan/"),
         ] {
-            let url = format!("http://127.0.0.1:7879{path}");
-            let mut cmd = Command::new(env!("CARGO_BIN_EXE_jelly"));
+            let url = format!("{base}{path}");
+            let mut cmd = common::jelly();
             cmd.args([
                 "--url",
-                "http://127.0.0.1:7879",
+                &base,
                 "--project",
                 project,
                 "open",
@@ -44,13 +52,11 @@ fn open_always_prints_the_address_and_reports_browser_failures() {
                 cmd.arg(name);
             }
             let output = cmd.output().unwrap();
-            let (reader, writer) = std::io::pipe().unwrap();
-            drop(reader);
             if exit.is_some() {
                 std::fs::remove_file(&arguments).unwrap();
             }
             let closed = cmd
-                .stdout(std::process::Stdio::from(writer))
+                .stdout(common::closed_pipe())
                 .output()
                 .unwrap();
             assert!(closed.status.success(), "{closed:?}");

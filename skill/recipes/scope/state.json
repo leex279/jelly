@@ -74,7 +74,7 @@
     {
       "id": "i2",
       "short": "#2",
-      "label": "jelly wait never misses a change",
+      "label": "jelly hear --wait never misses a change",
       "cost": 3,
       "value": 5,
       "group": "hear",
@@ -115,11 +115,11 @@
     {
       "id": "i6",
       "short": "#6",
-      "label": "The first jelly see returns a snapshot",
+      "label": "The first jelly look returns a snapshot",
       "cost": 2,
       "value": 4,
       "group": "run",
-      "why": "Cause found: Chrome posts its snapshot, then lingers, and see waits 20 s.",
+      "why": "Cause found: Chrome posts its snapshot, then lingers, and look waits 20 s.",
       "in": true
     },
     {
@@ -129,7 +129,7 @@
       "cost": 2,
       "value": 2,
       "group": "run",
-      "why": "attention and ask --spec print raw JSON. Costs tokens, breaks nothing.",
+      "why": "waiting and ask --spec print raw JSON. Costs tokens, breaks nothing.",
       "in": false
     },
     {
@@ -230,7 +230,7 @@
       "cost": 0.5,
       "value": 1,
       "group": "bugs",
-      "why": "`jelly new … | head -1` panics with Broken pipe. Ugly, harmless.",
+      "why": "`jelly make … | head -1` panics with Broken pipe. Ugly, harmless.",
       "in": false
     }
   ],

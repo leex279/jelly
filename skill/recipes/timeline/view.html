@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html class="jy">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,16 +7,16 @@
 <style>
   /* Plain on purpose. With a DESIGN.md in the project its tokens take over. */
   :root {
-    --bg: #fbfaf8; --card: #fff; --ink: #1f1a1d; --ink-2: #4c4449; --muted: #857b81; --line: #e8e2e4; --soft: #f4f0f1;
-    --accent: var(--color-primary, #c8255d); --r: var(--rounded-md, 14px);
-    --good: #2f9a4c; --good-soft: #e3f3e6; --warn: #c98a00; --warn-soft: #fff1c7; --bad: #c9392f; --bad-soft: #fde7e4; --idle: #b9b0b5;
+    --bg: var(--jy-page); --card: var(--jy-card); --ink: var(--jy-ink); --ink-2: var(--jy-ink-2); --muted: var(--jy-muted); --line: var(--jy-line); --soft: var(--jy-soft);
+    --accent: var(--jy-action); --accent-ink: var(--jy-brand-text); --r: 14px;
+    --good: var(--jy-good); --good-soft: var(--jy-good-soft); --warn: var(--jy-warn); --warn-soft: var(--jy-warn-soft); --bad: var(--jy-bad); --bad-soft: var(--jy-bad-soft); --idle: var(--jy-idle);
+    --on: #fff;
     --term: #17141c; --term-ink: #e9e4ee;
     color-scheme: light;
     font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
   @media (prefers-color-scheme: dark) { :root {
-    --bg: #15131a; --card: #1e1b25; --ink: #f1ecf4; --ink-2: #d2c9d8; --muted: #a096aa; --line: #322c3d; --soft: #262130;
-    --good: #5fcf80; --good-soft: #1d3324; --warn: #ffcf3f; --warn-soft: #3a3014; --bad: #ff7a70; --bad-soft: #3d1f1d; --idle: #5a5266;
+    --on: #15131a;
     --term: #0d0b11;
     color-scheme: dark;
   } }
@@ -40,8 +40,6 @@
   #tools .lead { margin-left: auto; }
   #legend { font-size: 12.5px; color: var(--muted); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
-  /* Inline-blocks all the way up to #axis: jelly lifts a question asked about a
-     mark out of inline boxes, so it lands below the plot instead of inside the SVG. */
   #plot { display: inline-block; width: 100%; vertical-align: top; position: relative; background: var(--card); border: 1.5px solid var(--line); border-radius: var(--r); overflow: hidden; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
   #plot.drag { cursor: grabbing; }
   #plot svg { display: inline-block; vertical-align: top; width: 100%; }
@@ -59,7 +57,7 @@
   .mark.k-ok .glyph { fill: var(--ink-2); }
   .mark.person .body { stroke-dasharray: 3 2; stroke: var(--accent); }
   .mark .lbl { fill: var(--ink-2); } .mark.k-bad .lbl { fill: var(--ink); font-weight: 600; }
-  .mark .star { fill: var(--accent); font-size: 12px; text-anchor: middle; }
+  .mark .star { fill: var(--accent-ink); font-size: 12px; text-anchor: middle; }
   .mark .ring { fill: none; stroke: var(--accent); stroke-width: 2.5; opacity: 0; }
   .mark.sel .ring, .mark:focus-visible .ring { opacity: 1; }
   .mark.sel .lbl { fill: var(--ink); font-weight: 700; }
@@ -85,8 +83,8 @@
   .pane { min-width: 0; border-radius: 10px; overflow: hidden; border: 2px solid var(--idle); background: var(--term); }
   .pane.after { border-color: var(--ink-2); }
   .hero:not(.one) .pane.after { border-color: var(--good); }
-  .pane > b { display: block; font: 600 11px ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; padding: 5px 10px; background: var(--idle); color: #fff; }
-  .hero.one .pane > b { display: none; } .hero:not(.one) .pane.after > b { background: var(--good); }
+  .pane > b { display: block; font: 600 11px ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; padding: 5px 10px; background: var(--idle); color: var(--ink); }
+  .hero.one .pane > b { display: none; } .hero:not(.one) .pane.after > b { background: var(--good); color: var(--on); }
   .pane pre { margin: 0; padding: 12px; color: var(--term-ink); white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.55 ui-monospace, Menlo, monospace; max-height: 340px; overflow-y: auto; }
   .pane pre .p { opacity: .55; }
   .pane iframe { display: block; width: 100%; height: 260px; border: 0; background: #fff; } .pane img { display: block; width: 100%; }
@@ -94,7 +92,7 @@
   .links { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; align-items: center; font-size: 12.5px; color: var(--muted); }
   .act { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
   .act button { border: 1.5px solid var(--line); background: var(--card); border-radius: 12px; padding: 8px 14px; font-weight: 600; font-size: 14px; }
-  .act button.on { border-color: var(--accent); color: var(--accent); }
+  .act button.on { border-color: var(--accent); color: var(--accent-ink); }
   .act .undo { border: 0; background: none; color: var(--muted); font-weight: 500; padding: 8px 4px; text-decoration: underline; }
 
   /* ---- the explanations ---- */
@@ -107,16 +105,16 @@
   .conf { height: 8px; border-radius: 4px; background: var(--soft); margin-top: 9px; overflow: hidden; } .conf i { display: block; height: 100%; background: var(--ink-2); border-radius: 4px; transition: width .5s; }
   .hyp .meta { display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; font-size: 12.5px; color: var(--muted); margin-top: 6px; }
   .hyp .meta .for { color: var(--good); font-weight: 600; } .hyp .meta .against { color: var(--bad); font-weight: 600; }
-  .badge { font: 700 11.5px -apple-system, sans-serif; padding: 2px 9px; border-radius: 99px; color: #fff; background: var(--idle); }
-  .badge.confirmed { background: var(--good); } .badge.ruled_out { background: var(--bad); } .badge.next { background: var(--warn); color: #1f1a1d; }
+  .badge { font: 700 11.5px -apple-system, sans-serif; padding: 2px 9px; border-radius: 99px; color: var(--ink); background: var(--idle); }
+  .badge.confirmed, .badge.ruled_out { color: var(--on); } .badge.confirmed { background: var(--good); } .badge.ruled_out { background: var(--bad); } .badge.next { background: var(--warn); color: #1f1a1d; }
   .hyp .q { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #fff; font: 700 12px -apple-system, sans-serif; display: inline-grid; place-items: center; }
   .hyp .more { padding: 0 14px 14px; }
   .hyp .more p { margin: 0 0 8px; color: var(--ink-2); font-size: 14px; }
   .hyp .more p b { display: block; font: 600 10.5px ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
   .hyp .said { padding: 7px 11px; border-radius: 12px 12px 12px 2px; background: var(--warn-soft); margin-bottom: 8px; font-size: 14px; }
   .hyp .act { margin-top: 10px; gap: 6px; } .hyp .act button { padding: 7px 11px; font-size: 13.5px; }
-  .hyp .act button.confirmed.on { background: var(--good); border-color: var(--good); color: #fff; }
-  .hyp .act button.ruled_out.on { background: var(--bad); border-color: var(--bad); color: #fff; }
+  .hyp .act button.confirmed.on { background: var(--good); border-color: var(--good); color: var(--on); }
+  .hyp .act button.ruled_out.on { background: var(--bad); border-color: var(--bad); color: var(--on); }
   .hyp .act button.next.on { background: var(--warn); border-color: var(--warn); color: #1f1a1d; }
   .compose { display: flex; gap: 8px; margin-top: 8px; align-items: flex-end; }
   textarea { flex: 1; width: 100%; min-height: 44px; font: inherit; color: var(--ink); background: var(--card); border: 1.5px solid var(--line); border-radius: 12px; padding: 8px 10px; resize: vertical; }
@@ -163,7 +161,7 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const term = (text) => esc(text).split("\n").map((l) => (l.startsWith("$ ") ? `<span class="p">$</span>${l.slice(1)}` : l)).join("\n");
-const who = (by) => (by === "person" ? "You" : by);
+const who = (by) => (by === jelly.person.by ? "You" : jelly.who(by));
 const VERDICT = { confirmed: "✓ Confirmed", ruled_out: "✕ Ruled out", next: "→ Check this next" };
 const GLYPH = { ok: "✓", bad: "×", info: "" };
 
@@ -275,7 +273,7 @@ function drawAxis(state) {
       const p = placed[m.id], cy = y + HEAD + p.r * ROW + ROW / 2;
       p.cy = cy;
       const side = h ? ((h.supports || []).includes(m.id) ? " sup" : (h.contradicts || []).includes(m.id) ? " con" : "") : "";
-      const cls = `mark k-${GLYPH[m.kind] != null ? m.kind : "info"}${side}${m.id === selMark ? " sel" : ""}${m.by === "person" ? " person" : ""}${arrived.has(m.id) ? " new" : ""}`;
+      const cls = `mark k-${GLYPH[m.kind] != null ? m.kind : "info"}${side}${m.id === selMark ? " sel" : ""}${jelly.isPerson(m.by) ? " person" : ""}${arrived.has(m.id) ? " new" : ""}`;
       out.push(`<g class="${cls}" id="e-${esc(m.id)}" data-mark="${esc(m.id)}" transform="translate(${p.x.toFixed(1)},${cy})" tabindex="0" role="button" aria-label="${esc(m.label)}, ${esc(whenOf(state, m))}">
         <title>${esc(m.label)} · ${esc(whenOf(state, m))}</title>
         <rect class="hit" x="${p.left ? -p.lw - 4 : -4}" y="${-ROW / 2}" width="${p.w + p.lw + 8}" height="${ROW}"/>
@@ -343,20 +341,20 @@ function drawDetail(state) {
   const marks = marksOf(state), m = marks.find((m) => m.id === selMark);
   if (!m) { $("detail").innerHTML = `<p class="why">Nothing has been seen yet.</p>`; return; }
   const i = marks.indexOf(m), lane = (state.lanes || []).find((l) => l.id === m.lane), { sup, con } = hypsWith(state, m.id);
-  $("detail").innerHTML = `<div class="crumbs"><span>${i + 1} of ${marks.length}</span><span class="chip">${esc(lane?.label || m.lane)}</span><span>${esc(whenOf(state, m))}${m.dur ? ` · took ${dur(m.dur)}` : ""}</span>${m.by === "person" ? `<span class="chip">you added this</span>` : ""}
+  $("detail").innerHTML = `<div class="crumbs"><span>${i + 1} of ${marks.length}</span><span class="chip">${esc(lane?.label || m.lane)}</span><span>${esc(whenOf(state, m))}${m.dur ? ` · took ${dur(m.dur)}` : ""}</span>${jelly.isPerson(m.by) ? `<span class="chip">${esc(m.by === jelly.person.by ? "you" : jelly.who(m.by))} added this</span>` : ""}
       <span class="nav"><button data-step="-1" aria-label="Earlier">‹</button><button data-step="1" aria-label="Later">›</button></span></div>
     <h2>${esc(m.label)}</h2>
     ${m.detail ? `<p class="why">${esc(m.detail)}</p>` : ""}
     ${hero(m.show, `e-${m.id}-show`)}
     ${sup.length + con.length ? `<div class="links">${sup.map((h) => `<button class="chip sup" data-hyp="${esc(h.id)}">+ for: ${esc(h.text)}</button>`).join("")}${con.map((h) => `<button class="chip con" data-hyp="${esc(h.id)}">− against: ${esc(h.text)}</button>`).join("")}</div>` : ""}
-    <div class="act"><button data-pin class="${m.pinned ? "on" : ""}">${m.pinned ? `★ This matters${m.pinned.by === "person" ? "" : ` (${esc(m.pinned.by)})`}` : "☆ This matters"}</button>${m.pinned ? `<button class="undo" data-unpin>Unpin</button>` : ""}</div>`;
+    <div class="act"><button data-pin class="${m.pinned ? "on" : ""}">${m.pinned ? `★ This matters${m.pinned.by === jelly.person.by ? "" : ` (${esc(jelly.who(m.pinned.by))})`}` : "☆ This matters"}</button>${m.pinned ? `<button class="undo" data-unpin>Unpin</button>` : ""}</div>`;
 }
 
 // ---- the explanations ----
 function drawHyps(state) {
   const hs = state.hypotheses || [], byId = Object.fromEntries((state.marks || []).map((m) => [m.id, m]));
   $("hyps").innerHTML = `<small>What could explain it</small>` + (hs.length ? "" : `<p class="why">No explanation yet.</p>`) + hs.map((h) => {
-    const on = h.id === selHyp, v = h.verdict, asks = (jelly.itemsAt?.(`#h-${h.id}`) || []).filter((a) => !a.answer).length;
+    const on = h.id === selHyp, v = h.verdict, asks = jelly.person.asks.filter((a) => a.anchor?.selector === `#h-${h.id}` && !a.answer && !a.unasked).length;
     const chips = (ids, c) => (ids || []).filter((id) => byId[id]).map((id) => `<button class="chip ${c}${id === selMark ? " on" : ""}" data-mark="${esc(id)}">${c === "sup" ? "+" : "−"} ${esc(byId[id].label)}</button>`).join("");
     return `<section class="hyp${on ? " on" : ""}${v ? ` v-${v.kind}` : ""}" id="h-${esc(h.id)}" data-hyp-card="${esc(h.id)}">
       <button class="hd" data-hyp="${esc(h.id)}" aria-expanded="${on}"><span class="t">${esc(h.text)}</span>
@@ -472,17 +470,17 @@ document.addEventListener("click", (e) => {
   if (d.step) return step(+d.step);
   if (d.mark) return show(d.mark, true);
   if (d.hyp) { selHyp = selHyp === d.hyp && b.classList.contains("hd") ? null : d.hyp; noting = null; render(s); return b.classList.contains("hd") || $(`h-${d.hyp}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
-  if ("pin" in d) return jelly.call((s.marks.find((m) => m.id === selMark) || {}).pinned ? "unpin" : "pin", { mark: selMark }).catch(fail);
-  if ("unpin" in d) return jelly.call("unpin", { mark: selMark }).catch(fail);
+  if ("pin" in d) return jelly.do((s.marks.find((m) => m.id === selMark) || {}).pinned ? "unpin" : "pin", { mark: selMark }).catch(fail);
+  if ("unpin" in d) return jelly.do("unpin", { mark: selMark }).catch(fail);
   const hyp = b.closest("[data-hyp-card]")?.dataset.hypCard;
-  if (d.verdict) return jelly.call("judge", { hypothesis: hyp, verdict: d.verdict, note: (s.hypotheses.find((h) => h.id === hyp)?.verdict || {}).note || "" }).catch(fail);
-  if ("takeback" in d) { noting = null; return jelly.call("take_back", { hypothesis: hyp }).catch(fail); }
+  if (d.verdict) return jelly.do("judge", { hypothesis: hyp, verdict: d.verdict, note: (s.hypotheses.find((h) => h.id === hyp)?.verdict || {}).note || "" }).catch(fail);
+  if ("takeback" in d) { noting = null; return jelly.do("take_back", { hypothesis: hyp }).catch(fail); }
   if ("note" in d) { noting = noting === hyp ? null : hyp; render(s); return $(`h-${hyp}-note`)?.focus(); }
-  if ("savenote" in d) { const h = s.hypotheses.find((h) => h.id === hyp); return jelly.call("judge", { hypothesis: hyp, verdict: h.verdict.kind, note: $(`h-${hyp}-note`).value }).then(() => { noting = null; render(jelly.state); }, fail); }
+  if ("savenote" in d) { const h = s.hypotheses.find((h) => h.id === hyp); return jelly.do("judge", { hypothesis: hyp, verdict: h.verdict.kind, note: $(`h-${hyp}-note`).value }).then(() => { noting = null; render(jelly.state); }, fail); }
   if ("know" in d) { const m = s.marks.find((m) => m.id === selMark) || s.marks[0]; knowing = { kind: "info", lane: m.lane, rel: "after", mark: m.id }; return render(s); }
   if ("knowCancel" in d) { knowing = null; return render(s); }
   if (d.k) { knowing[d.k] = d.v; return render(s); }
-  if ("addknow" in d) return jelly.call("know", { ...knowing, mark: $("know-mark").value, text: $("know-text").value }).then(() => { knowing = null; $("know-text").value = ""; render(jelly.state); }, fail);
+  if ("addknow" in d) return jelly.do("know", { ...knowing, mark: $("know-mark").value, text: $("know-text").value }).then(() => { knowing = null; $("know-text").value = ""; render(jelly.state); }, fail);
 });
 document.addEventListener("change", (e) => { if (e.target.id === "know-mark" && knowing) knowing.mark = e.target.value; });
 document.addEventListener("keydown", (e) => {
@@ -498,15 +496,8 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "0") $("fit").click();
 });
 
-// The project's DESIGN.md tokens, when this is served by the daemon.
-if (location.protocol.startsWith("http") && jelly.name.includes(":")) {
-  const l = document.createElement("link");
-  l.rel = "stylesheet"; l.href = `/p/${encodeURIComponent(jelly.name.split(":")[0])}/design.css`;
-  l.onerror = () => l.remove();
-  document.head.appendChild(l);
-}
 jelly.onState(render);
-jelly.onAttention?.(() => render(jelly.state));
+jelly.person.onAsk(() => render(jelly.state));
 </script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html class="jy">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,16 +7,15 @@
 <style>
   /* Plain on purpose. With a DESIGN.md in the project its tokens take over. */
   :root {
-    --bg: #fbfaf8; --card: #fff; --ink: #1f1a1d; --ink-2: #4c4449; --muted: #857b81; --line: #e8e2e4; --soft: #f4f0f1;
-    --accent: var(--color-primary, #c8255d); --r: var(--rounded-md, 14px);
-    --good: #2f9a4c; --good-soft: #e3f3e6; --warn: #c98a00; --warn-soft: #fff1c7; --bad: #c9392f; --idle: #b9b0b5;
+    --bg: var(--jy-page); --card: var(--jy-card); --ink: var(--jy-ink); --ink-2: var(--jy-ink-2); --muted: var(--jy-muted); --line: var(--jy-line); --soft: var(--jy-soft);
+    --accent: var(--jy-action); --accent-ink: var(--jy-brand-text); --r: 14px;
+    --good: var(--jy-good); --good-soft: var(--jy-good-soft); --warn: var(--jy-warn); --warn-soft: var(--jy-warn-soft); --bad: var(--jy-bad); --idle: var(--jy-idle);
+    --on: var(--jy-card);
     --term: #17141c; --term-ink: #e9e4ee;
     color-scheme: light;
     font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
   @media (prefers-color-scheme: dark) { :root {
-    --bg: #15131a; --card: #1e1b25; --ink: #f1ecf4; --ink-2: #d2c9d8; --muted: #a096aa; --line: #322c3d; --soft: #262130;
-    --good: #5fcf80; --good-soft: #1d3324; --warn: #ffcf3f; --warn-soft: #3a3014; --bad: #ff7a70; --idle: #5a5266;
     --term: #0d0b11;
     color-scheme: dark;
   } }
@@ -37,7 +36,7 @@
   .running { --c: var(--good); } .paused, .stopping { --c: var(--warn); } .failed { --c: var(--bad); } .done { --c: var(--good); } .stopped, .ready { --c: var(--idle); }
   .pill.running i { animation: beat 1.4s infinite; } @keyframes beat { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--c) 25%, transparent); } }
   #controls button { border: 1.5px solid var(--line); background: var(--card); border-radius: 12px; padding: 8px 16px; font-weight: 600; }
-  #controls button.stop { color: var(--bad); } #controls button.armed { background: var(--bad); border-color: var(--bad); color: #fff; }
+  #controls button.stop { color: var(--bad); } #controls button.armed { background: var(--bad); border-color: var(--bad); color: var(--on); }
   #request { margin-top: 10px; font-size: 14px; border-radius: 10px; padding: 8px 12px; background: var(--soft); display: flex; gap: 9px; align-items: center; }
   #request:empty { display: none; }
   #request i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--c, var(--idle)); }
@@ -83,11 +82,11 @@
   .dot { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--bad); pointer-events: none; }
   .dot.last { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; background: var(--accent); border: 2px solid var(--card); transition: left .45s ease, top .45s ease; }
   .live .dot.last { animation: beat2 1.4s infinite; } @keyframes beat2 { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent); } }
-  .dot.flag { all: unset; position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: var(--warn); color: #fff; font: 700 11px/18px -apple-system, sans-serif; text-align: center; cursor: pointer; z-index: 2; }
+  .dot.flag { all: unset; position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: var(--warn); color: #1f1a1d; font: 700 11px/18px -apple-system, sans-serif; text-align: center; cursor: pointer; z-index: 2; }
   .limit { position: absolute; left: 0; right: 0; height: 22px; margin-top: -11px; cursor: ns-resize; touch-action: none; }
   .limit::before { content: ""; position: absolute; left: 0; right: 0; top: 10px; border-top: 2px dashed var(--bad); }
-  .limit span { position: absolute; right: 0; top: -9px; font: 600 11px ui-monospace, Menlo, monospace; background: var(--bad); color: #fff; border-radius: 6px; padding: 0 6px; white-space: nowrap; }
-  .limit.unseen span { background: var(--warn); } .limit.drag::before { border-top-style: solid; }
+  .limit span { position: absolute; right: 0; top: -9px; font: 600 11px ui-monospace, Menlo, monospace; background: var(--bad); color: var(--on); border-radius: 6px; padding: 0 6px; white-space: nowrap; }
+  .limit.unseen span { background: var(--jy-sun); color: var(--jy-sun-ink); } .limit.drag::before { border-top-style: solid; }
   .cf { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .cf .lim { display: flex; gap: 5px; align-items: center; }
   .cf button { border: 1.5px solid var(--line); background: var(--card); border-radius: 9px; min-width: 32px; height: 30px; padding: 0 9px; font-weight: 600; font-size: 13px; }
@@ -102,7 +101,7 @@
   .flagcard p { margin: 3px 0 0; color: var(--ink-2); }
   .hero { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; } .hero.one { grid-template-columns: 1fr; }
   .pane { min-width: 0; border-radius: 10px; overflow: hidden; border: 2px solid var(--idle); background: var(--term); } .pane.after { border-color: var(--warn); }
-  .pane > b { display: block; font: 600 11px ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; padding: 4px 10px; background: var(--idle); color: #fff; } .pane.after > b { background: var(--warn); color: var(--bg); }
+  .pane > b { display: block; font: 600 11px ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; padding: 4px 10px; background: var(--idle); color: var(--ink); } .pane.after > b { background: var(--warn); color: #1f1a1d; }
   .pane pre { margin: 0; padding: 10px 12px; color: var(--term-ink); white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.55 ui-monospace, Menlo, monospace; }
   .pane img { display: block; width: 100%; }
   .cap2 { font-size: 13px; color: var(--muted); margin-top: 5px; }
@@ -112,7 +111,7 @@
   .act .seen { font-size: 12.5px; color: var(--muted); }
   #log { margin: 0; background: var(--term); color: var(--term-ink); border-radius: var(--r); padding: 12px 14px; font: 12.5px/1.6 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow-y: auto; }
   #log:empty::after { content: "No lines yet."; opacity: .5; }
-  #log .t { opacity: .5; } #log .warn { color: #ffcf3f; } #log .bad { color: #ff7a70; }
+  #log .t { opacity: .55; } #log .warn { color: #ffcf3f; } #log .bad { color: #ff7a70; }
   @media (max-width: 640px) {
     #hero { grid-template-columns: 1fr; } #headline .big { font-size: 52px; } #progress { min-width: 0; }
     #phases li { padding: 6px 7px; font-size: 12px; } .hero { grid-template-columns: 1fr; }
@@ -146,7 +145,7 @@ const STATUS = { ready: "Not started", running: "Running", paused: "Paused", sto
 const fmt = (v) => v == null || !isFinite(v) ? "–" : Math.abs(v) >= 100 ? Math.round(v).toLocaleString("en") : Math.abs(v) >= 10 ? (+v.toFixed(1)).toLocaleString("en") : String(+v.toFixed(2));
 const span = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`; };
 const clock = (t) => new Date(t).toTimeString().slice(0, 8);
-const who = (by) => (by === "person" ? "You" : by);
+const who = (by) => (by === jelly.person.by ? "You" : jelly.who(by));
 const term = (text) => esc(text).split("\n").map((l) => (l.startsWith("$ ") ? `<span style="opacity:.55">$</span>${l.slice(1)}` : l)).join("\n");
 // A round step for nudging a limit, and a round value near x.
 const nice = (x) => { if (!(x > 0)) return 1; const p = 10 ** Math.floor(Math.log10(x)), f = x / p; return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p; };
@@ -304,7 +303,7 @@ function chart(s, m) {
     bar.style.top = Math.min(100, Math.max(0, Y(lim))) + "%";
     const unseen = !dragging && !seen(s, m.threshold?.seq);
     bar.className = `limit${dragging ? " drag" : ""}${unseen ? " unseen" : ""}`;
-    bar.querySelector("span").textContent = `limit ${fmt(lim)}${m.unit ? " " + m.unit : ""}${dragging ? "" : unseen ? " · not seen by the run yet" : m.threshold.by === "person" ? " · yours" : ""}`;
+    bar.querySelector("span").textContent = `limit ${fmt(lim)}${m.unit ? " " + m.unit : ""}${dragging ? "" : unseen ? " · not seen by the run yet" : m.threshold.by === jelly.person.by ? " · yours" : ""}`;
   }
   // A suggested limit, so the person reacts to a number instead of typing one.
   const mean = m.n ? m.sum / m.n : 0, sd = Math.sqrt(pts.reduce((n, p) => n + (p[1] - mean) ** 2, 0) / (pts.length || 1));
@@ -347,15 +346,15 @@ document.addEventListener("click", (e) => {
   if (!b) return;
   if (b.dataset.goto) { const c = $(b.dataset.goto); if (c?.closest("details")) c.closest("details").open = true; return c?.scrollIntoView({ block: "center", behavior: "smooth" }); }
   if (b.dataset.do === "stop" && Date.now() - armed >= 4000) { armed = Date.now(); return above(jelly.state); }
-  if (b.dataset.do) { armed = 0; return jelly.call(b.dataset.do).catch(fail); }
+  if (b.dataset.do) { armed = 0; return jelly.do(b.dataset.do).catch(fail); }
   const id = b.closest("[data-metric]")?.dataset.metric, m = id && jelly.state.metrics.find((m) => m.id === id);
-  if (m && b.dataset.limit) return jelly.call("threshold", { metric: id, value: JSON.parse(b.dataset.limit) }).catch(fail);
+  if (m && b.dataset.limit) return jelly.do("threshold", { metric: id, value: JSON.parse(b.dataset.limit) }).catch(fail);
   if (m && b.dataset.nudge) {
     const { lo, hi } = scale(m), step = nice((hi - lo) / 20);
-    return jelly.call("threshold", { metric: id, value: +(Math.round((m.threshold.value + step * b.dataset.nudge) / step) * step).toPrecision(6) }).catch(fail);
+    return jelly.do("threshold", { metric: id, value: +(Math.round((m.threshold.value + step * b.dataset.nudge) / step) * step).toPrecision(6) }).catch(fail);
   }
   const a = b.closest("[data-anomaly]")?.dataset.anomaly;
-  if (a && b.dataset.judge !== undefined) return jelly.call("judge", { anomaly: a, kind: b.dataset.judge || null }).catch(fail);
+  if (a && b.dataset.judge !== undefined) return jelly.do("judge", { anomaly: a, kind: b.dataset.judge || null }).catch(fail);
 });
 // Drag a limit. The chart's scale holds still while it moves, and pushes that
 // arrive meanwhile do not pull the line back.
@@ -375,20 +374,13 @@ document.addEventListener("pointerdown", (e) => {
     bar.removeEventListener("pointermove", move); bar.removeEventListener("pointerup", up); bar.removeEventListener("pointercancel", up);
     const value = drag.value, same = value === m.threshold.value;
     const done = () => { drag = null; render(jelly.state); };
-    same ? done() : jelly.call("threshold", { metric: id, value }).then(done, (err) => { done(); fail(err); });
+    same ? done() : jelly.do("threshold", { metric: id, value }).then(done, (err) => { done(); fail(err); });
   };
   bar.addEventListener("pointermove", move); bar.addEventListener("pointerup", up); bar.addEventListener("pointercancel", up);
 });
 
-// The project's DESIGN.md tokens, when this is served by the daemon.
-if (location.protocol.startsWith("http") && jelly.name.includes(":")) {
-  const l = document.createElement("link");
-  l.rel = "stylesheet"; l.href = `/p/${encodeURIComponent(jelly.name.split(":")[0])}/design.css`;
-  l.onerror = () => l.remove();
-  document.head.appendChild(l);
-}
 jelly.onState(render);
-jelly.onAttention?.(() => render(jelly.state));
+jelly.person.onAsk(() => render(jelly.state));
 setInterval(tick, 1000);
 </script>
 </body>

@@ -6,13 +6,12 @@ competing explanations beside it, and lets the person say which they believe.
 Start it as soon as you have two observations, and add to it as you go.
 
 ```bash
-cp -r <skill>/recipes/timeline /tmp/timeline   # then write your own state.json there
-jelly new timeline --from /tmp/timeline --about "Why <the thing> happened"
-jelly see timeline                             # fix every `!` and `error` line first
-jelly focus timeline
+# Write your own state.json. To change the view or verbs: jelly recipes timeline --out DIR
+jelly make timeline --recipe timeline --state state.json --about "Why <the thing> happened"
+jelly look timeline                            # fix every `!` and `error` line; look again on a `failed` one
 ```
 
-The example `state.json` is a real investigation: why `jelly see` sometimes took
+The example `state.json` is a real investigation: why `jelly look` sometimes took
 20 s and came back without a snapshot. It is still open, and says so. Replace it
 with your own. The view and verbs are a starting point; change them when the
 investigation needs something else.
@@ -52,27 +51,32 @@ both stay readable; the cut says how long it was.
   conclusion. `conclude` only when a `settle` was run and a mark shows the result.
 - **Ask only what they can know and you cannot.** Put it on the hypothesis or
   the mark: `jelly ask timeline "…" --option … --recommend … --why "…" --at "#h-<id>"`
-  (or `--at "#e-<mark id>"`, which shows below the axis).
+  (or `--at "#e-<mark id>"`).
 
 ## Hearing them and answering
 
 The person picks a hypothesis to light up what is for and against it, opens any
-mark to see the evidence, and reacts. It arrives in `jelly inbox` as:
+mark to see the evidence, and reacts. It arrives in `jelly hear` as:
 
 - `judge` `{hypothesis, verdict, note}`: `confirmed`, `ruled_out`, or `next`
   ("check this next": do that before anything else). `take_back` undoes it.
 - `pin` `{mark}`: "this matters". Explain it, or build the next check on it.
 - `know` `{lane, rel, mark, text, kind}`: something they saw, placed before,
-  with or after one of your marks. It becomes a mark with `by: "person"`; link
+  with or after one of your marks. It becomes a mark with the person's `by`; link
   it to the hypotheses it bears on.
+
+Each of those calls and each comment adds one to the count on Send. The picked
+hypothesis, the open mark, zoom and pan are looking around: they stay in the
+page and call no verb. Keep it so when you change the view, or call such a verb with
+`{ quiet: true }`.
 
 ```bash
 # As you find things. A mark that arrives while they watch is shown arriving.
-jelly call timeline mark @mark.json   # {"lane","t","dur","label","kind","detail","show","when"}; with "id", revises
-jelly call timeline hypothesis '{"text":"Runs collide on the shared profile","confidence":25,"settle":"…","supports":["disk-lock"]}'
-jelly call timeline hypothesis '{"id":"lock","confidence":10,"why":"It renders even with the lock held."}'
-jelly call timeline link '{"hypothesis":"lock","mark":"ask-8s","as":"contradicts"}'   # or supports, none
-jelly call timeline lane '{"id":"net","label":"Network"}'
+jelly do timeline mark @mark.json   # {"lane","t","dur","label","kind","detail","show","when"}; with "id", revises
+jelly do timeline hypothesis '{"text":"Runs collide on the shared profile","confidence":25,"settle":"…","supports":["disk-lock"]}'
+jelly do timeline hypothesis '{"id":"lock","confidence":10,"why":"It renders even with the lock held."}'
+jelly do timeline link '{"hypothesis":"lock","mark":"ask-8s","as":"contradicts"}'   # or supports, none
+jelly do timeline lane '{"id":"net","label":"Network"}'
 jelly set timeline --at /status '"Fixed in 3f2a1c; watching for a day."'
-jelly call timeline conclude '{"text":"Chrome did not exit because …","hypothesis":"linger"}'   # reopen takes it back
+jelly do timeline conclude '{"text":"Chrome did not exit because …","hypothesis":"linger"}'   # reopen takes it back
 ```
