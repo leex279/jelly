@@ -64,6 +64,10 @@ fn only_this_machine_can_use_the_daemon() {
     assert!(status.contains("400") && page.to_ascii_lowercase().contains("content-type: application/json"), "{page}");
     // The design routes stay inside the home.
     assert!(ureq::put(&format!("{url}/api/projects/..%2F..%2Fescape/design")).send_string("x").is_err());
+    for name in ["..%2F..%2Fescape", "a%3Ab"] {
+        assert!(ureq::put(&format!("{url}/api/designs/{name}")).send_string("x").is_err(), "{name}");
+    }
+    assert!(!home.path().join("designs").exists());
     assert!(!home.path().join("escape").exists() && !home.path().parent().unwrap().join("escape").exists());
     // So do the template routes, and another site cannot save a template.
     let template = json!({"view": "<p>t</p>", "verbs": "const verbs = {};", "by": "test"});

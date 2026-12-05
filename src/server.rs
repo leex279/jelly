@@ -357,6 +357,9 @@ fn router(app: Shared) -> Router {
         .route("/api/projects/{project}", axum::routing::delete(remove_project))
         .route("/api/projects/{project}/move", post(move_project))
         .route("/api/projects/{project}/design", get(get_design).put(put_design))
+        .route("/api/projects/{project}/design/uses", axum::routing::put(use_design))
+        .route("/api/designs", get(designs))
+        .route("/api/designs/{name}", get(get_named_design).put(put_named_design).delete(remove_named_design))
         .route("/api/templates", get(template::list))
         .route("/api/templates/{name}", get(template::show).put(template::save).delete(template::remove).layer(DefaultBodyLimit::max(64 * 1024 * 1024)))
         .route("/api/templates/{name}/upgrade", post(template::upgrade))
@@ -1047,17 +1050,60 @@ async fn show_full(State(app): State<Shared>, Json(r): Json<ShowReq>) -> Result<
 
 // ---- DESIGN.md per project --------------------------------------------------
 
+/// Gives the project its own DESIGN.md; a named design it used no longer applies.
 async fn put_design(State(app): State<Shared>, Path(project): Path<String>, body: String) -> Result<StatusCode, ApiError> {
-    let dir = app.store.lock().expect("store lock").project_dir(&project)?;
-    std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(dir.join("DESIGN.md"), body)).map_err(|e| Error::Invalid(format!("could not save DESIGN.md: {e}")))?;
+    app.store.lock().expect("store lock").set_design(&project, &body)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The design that applies to the project. When it is a named design, the
+/// `x-jelly-design` header names it.
 async fn get_design(State(app): State<Shared>, Path(project): Path<String>) -> Response {
-    match app.store.lock().expect("store lock").design_of(&project) {
-        Some(t) => ([(header::CONTENT_TYPE, "text/markdown; charset=utf-8")], t).into_response(),
+    let store = app.store.lock().expect("store lock");
+    let named = store.uses_design(&project);
+    match store.design_of(&project) {
+        Some(t) => {
+            let mut response = ([(header::CONTENT_TYPE, "text/markdown; charset=utf-8")], t).into_response();
+            if let Some(value) = named.and_then(|n| header::HeaderValue::from_str(&n).ok()) {
+                response.headers_mut().insert("x-jelly-design", value);
+            }
+            response
+        }
         None => (StatusCode::NOT_FOUND, format!("project {project} has no DESIGN.md")).into_response(),
     }
+}
+
+#[derive(Deserialize)]
+struct UsesReq {
+    /// The named design to use; null or "" for the project's own DESIGN.md again.
+    uses: Option<String>,
+}
+
+async fn use_design(State(app): State<Shared>, Path(project): Path<String>, Json(r): Json<UsesReq>) -> Result<StatusCode, ApiError> {
+    app.store.lock().expect("store lock").use_design(&project, r.uses.as_deref().filter(|n| !n.is_empty()))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Every named design and the projects that use it.
+async fn designs(State(app): State<Shared>) -> Json<Value> {
+    Json(json!(app.store.lock().expect("store lock").designs().into_iter()
+        .map(|(name, projects)| json!({"name": name, "projects": projects})).collect::<Vec<_>>()))
+}
+
+async fn get_named_design(State(app): State<Shared>, Path(name): Path<String>) -> Result<Response, ApiError> {
+    let text = app.store.lock().expect("store lock").design(&name)?;
+    Ok(([(header::CONTENT_TYPE, "text/markdown; charset=utf-8")], text).into_response())
+}
+
+/// Saves a named design; every project that uses it has the new one at once.
+async fn put_named_design(State(app): State<Shared>, Path(name): Path<String>, body: String) -> Result<StatusCode, ApiError> {
+    app.store.lock().expect("store lock").save_design(&name, &body)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn remove_named_design(State(app): State<Shared>, Path(name): Path<String>) -> Result<StatusCode, ApiError> {
+    app.store.lock().expect("store lock").remove_design(&name)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// The DESIGN.md tokens as CSS variables: `--color-primary`, `--rounded-md`,

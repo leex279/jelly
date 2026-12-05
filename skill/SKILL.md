@@ -399,8 +399,11 @@ jelly share plan --to ana@example.com --days 7   # links work for a day unless y
 jelly unshare quiz --pin         # ends the PIN for its whole room; people already in stay; the next --pin makes a new one
 jelly unshare plan --to ana@example.com # only Ana's links stop (PIN joiners too); `jelly unshare plan` stops them all
 jelly takedown <link>            # a reported share on your relay, by its link or share id: deleted there, every link stops
-jelly design                     # this project's DESIGN.md; views link assets/design.css for its tokens
-jelly design --set DESIGN.md     # give the project a design; `jelly make` from a repo gives the repo's to the repo's own project only
+jelly design                     # the design this project uses; views link assets/design.css for its tokens
+jelly design --set DESIGN.md     # give the project its own; `jelly make` from a repo gives the repo's to the repo's own project only
+jelly design acme --set acme.md  # a named design in the jelly home; every project that uses it has a change at once
+jelly design --use acme          # this project uses design acme (a customer's look across several groups); "" for its own again
+jelly design --list              # every named design and the projects that use it; `jelly design acme --rm` when none does
 jelly keep plan                  # keep it; jellies nobody keeps are archived after a quiet week and removed 30 days later
 jelly unkeep plan                # stop keeping it
 jelly rm plan

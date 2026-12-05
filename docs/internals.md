@@ -275,6 +275,17 @@ serves the same stylesheet. Reading a design logs nothing and bumps no version.
 that project's design alone and says how to apply the repo's with `jelly design
 --set`, so a group made from several repos keeps the design it was given.
 
+A named design is `designs/<name>.md` in the home, for several projects at once
+(a customer's look). A project uses one by `projects/<project>/design.json`
+(`{"uses": name}`), which `Store::design_of` reads before the project's own
+DESIGN.md, so a change to the named design reaches every project that uses it,
+live. `GET /api/projects/<p>/design` names it in `x-jelly-design`. Setting the
+project's own DESIGN.md stops it using the named design; `--use ""` does too and
+brings its own back. The repo sync never writes to a project that uses a named
+design, and a named design cannot be removed while a project uses it.
+`move_project` carries `design.json` as it carries DESIGN.md. None of this is an
+event or bumps a version.
+
 ## Templates
 
 A template is a jelly's layout saved once and made in many projects. Each version
