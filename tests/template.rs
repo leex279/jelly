@@ -140,3 +140,34 @@ fn an_upgrade_is_one_undoable_shape_and_undo_unlinks() {
     assert_eq!(j["view"], "<h1>one</h1>");
     assert_eq!(j["template"], Value::Null, "the view taken back is not the version it named");
 }
+
+#[test]
+fn linking_a_jelly_in_place_keeps_its_history_about_and_assets() {
+    let daemon = Daemon::start();
+    let dir = tempfile::tempdir().unwrap();
+    let (mine, v1) = (dir.path().join("mine"), dir.path().join("v1"));
+    folder(&mine, "<h1>mine</h1>", "const verbs = { add(s, a) { s.items.push(a); } };");
+    folder(&v1, "<h1>one</h1>", "const verbs = { add(s, a) { s.items.push(a); } };");
+    ok(daemon.jelly().args(["--project", "rh", "make", "run", "--from"]).arg(&mine).args(["--about", "Our own report"]));
+    ok(daemon.jelly().args(["do", "rh:run", "add", "1"]));
+    std::fs::write(dir.path().join("data.json"), "{}").unwrap();
+    ok(daemon.jelly().args(["asset", "rh:run"]).arg(dir.path().join("data.json")));
+    let before = jelly_of(&daemon, "rh:run");
+    ok(daemon.jelly().args(["template", "t", "--set"]).arg(&v1));
+
+    ok(daemon.jelly().args(["--project", "rh", "make", "run", "--replace", "--template", "t"]));
+    let after = jelly_of(&daemon, "rh:run");
+    assert_eq!(after["template"], json!({"name": "t", "version": 1}));
+    assert_eq!(after["view"], "<h1>one</h1>");
+    assert_eq!(after["state"], before["state"], "state kept");
+    assert_eq!(after["about"], "Our own report", "its about, not the template's");
+    assert_eq!(after["version"].as_u64().unwrap(), before["version"].as_u64().unwrap() + 1, "one shape, not a new jelly at v1");
+    assert_eq!(asset(&daemon, "rh:run", "data.json"), "{}");
+    ok(daemon.jelly().args(["undo", "rh:run"]));
+    assert_eq!(jelly_of(&daemon, "rh:run")["view"], "<h1>mine</h1>", "undoable like any shape");
+
+    // --state replaces the state as well.
+    std::fs::write(dir.path().join("s.json"), r#"{"repo": "a/b", "items": []}"#).unwrap();
+    ok(daemon.jelly().args(["--project", "rh", "make", "run", "--replace", "--template", "t", "--state"]).arg(dir.path().join("s.json")));
+    assert_eq!(jelly_of(&daemon, "rh:run")["state"], json!({"repo": "a/b", "items": []}));
+}
