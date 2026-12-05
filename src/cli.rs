@@ -363,12 +363,30 @@ pub enum Cmd {
         name: String,
         dir: Option<PathBuf>,
     },
-    /// Print this project's DESIGN.md, or set it with --set FILE. Views in the
-    /// project use its tokens as CSS variables: <link rel="stylesheet" href="assets/design.css">.
-    /// `jelly make` from a repo gives the repo's DESIGN.md to the repo's own project only.
+    /// Print the design that applies to this project, or give it its own with
+    /// --set FILE. Views in the project use its tokens as CSS variables:
+    /// <link rel="stylesheet" href="assets/design.css">. A named design lives in
+    /// the jelly home for any project to use: `jelly design NAME --set FILE`
+    /// saves one, `jelly design --use NAME` makes this project use it, and a
+    /// change to it reaches every project that uses it. `jelly make` from a repo
+    /// gives the repo's DESIGN.md to the repo's own project only, and never to a
+    /// project that uses a named design.
     Design {
-        #[arg(long)]
+        /// A named design: print it, or save it with --set, or remove it with --rm.
+        name: Option<String>,
+        /// A DESIGN.md: the project's own (it stops using a named design), or with
+        /// NAME the named design's new text.
+        #[arg(long, conflicts_with_all = ["rm", "list", "use_"])]
         set: Option<PathBuf>,
+        /// Make this project use the named design; "" goes back to its own DESIGN.md.
+        #[arg(long = "use", value_name = "NAME", conflicts_with_all = ["name", "rm", "list"])]
+        use_: Option<String>,
+        /// Remove the named design; refused while a project uses it.
+        #[arg(long, requires = "name", conflicts_with = "list")]
+        rm: bool,
+        /// Every named design and the projects that use it.
+        #[arg(long, conflicts_with = "name")]
+        list: bool,
     },
     /// Take back an ask that no longer applies.
     Unask { name: String, id: String },

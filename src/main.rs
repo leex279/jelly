@@ -976,17 +976,65 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
                 }
             }
         }
-        Cmd::Design { set } => {
+        Cmd::Design { list: true, .. } => {
+            let list = get(&format!("{}/api/designs", cli.url))?;
+            let list = list.as_array().cloned().unwrap_or_default();
+            if list.is_empty() {
+                return output(format_args!("No named designs. Save one for any project to use: jelly design NAME --set DESIGN.md\n"));
+            }
+            for d in &list {
+                let users: Vec<&str> = d["projects"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+                let used = if users.is_empty() { "used by no project".into() } else { format!("used by {}", users.join(", ")) };
+                output(format_args!("{}  {used}\n", d["name"].as_str().unwrap_or("?")))?;
+            }
+            Ok(())
+        }
+        Cmd::Design { name: Some(name), set, rm, .. } => {
+            let url = format!("{}/api/designs/{}", cli.url, encode(&name));
+            if rm {
+                ureq::delete(&url).call().map_err(describe)?;
+                return output(format_args!("design {name}: removed\n"));
+            }
+            let Some(f) = set else {
+                return output(format_args!("{}", ureq::get(&url).call().map_err(describe)?.into_string().map_err(|e| e.to_string())?));
+            };
+            ureq::put(&url).send_string(&read(&f)?).map_err(describe)?;
+            let users: Vec<String> = get(&format!("{}/api/designs", cli.url))?.as_array().into_iter().flatten()
+                .find(|d| d["name"] == name.as_str()).and_then(|d| d["projects"].as_array().cloned()).unwrap_or_default()
+                .iter().filter_map(|p| p.as_str().map(String::from)).collect();
+            match users.len() {
+                0 => output(format_args!("design {name} saved. A project uses it with: jelly --project P design --use {name}\n")),
+                _ => output(format_args!("design {name} saved; {} {} it now\n", users.join(", "), if users.len() == 1 { "has" } else { "have" })),
+            }
+        }
+        Cmd::Design { name: None, set, use_, .. } => {
             let p = project();
             if p.is_empty() { return Err("not in a project: run from a git repo or pass --project".into()); }
             let url = format!("{}/api/projects/{}/design", cli.url, encode(&p));
+            if let Some(uses) = use_ {
+                ureq::put(&format!("{url}/uses")).send_json(json!({"uses": uses})).map_err(describe)?;
+                return match uses.as_str() {
+                    "" => output(format_args!("{p} uses its own DESIGN.md again, if it has one\n")),
+                    n => output(format_args!("{p} uses design {n}: its jellies have it at assets/design.css, and a change to {n} reaches them\n")),
+                };
+            }
             match set {
                 Some(f) => {
+                    let was = ureq::get(&url).call().ok().and_then(|r| r.header("x-jelly-design").map(String::from));
                     ureq::put(&url).send_string(&read(&f)?).map_err(describe)?;
-                    output(format_args!("{p}: DESIGN.md set. Views in {p} use its tokens with <link rel=\"stylesheet\" href=\"assets/design.css\">\n"))?;
+                    let was = was.map(|n| format!(" It no longer uses design {n}.")).unwrap_or_default();
+                    output(format_args!("{p}: DESIGN.md set.{was} Views in {p} use its tokens with <link rel=\"stylesheet\" href=\"assets/design.css\">\n"))?;
                     Ok(())
                 }
-                None => { output(format_args!("{}", ureq::get(&url).call().map_err(describe)?.into_string().map_err(|e| e.to_string())?))?; Ok(()) }
+                None => {
+                    let resp = ureq::get(&url).call().map_err(describe)?;
+                    // Which design applies goes to stderr, so stdout stays the DESIGN.md itself.
+                    match resp.header("x-jelly-design") {
+                        Some(n) => eprintln!("jelly: {p} uses design {n} (`jelly design --use \"\"` goes back to its own)"),
+                        None => eprintln!("jelly: {p} has its own DESIGN.md"),
+                    }
+                    output(format_args!("{}", resp.into_string().map_err(|e| e.to_string())?))
+                }
             }
         }
         Cmd::Asset { name, files, rm: true } => {
@@ -1217,13 +1265,17 @@ fn sync_design(url: &str, project: &str) {
     let Ok(md) = std::fs::read_to_string(&path) else { return };
     if project.is_empty() { return; }
     let design = format!("{url}/api/projects/{}/design", encode(project));
-    if detect_project(top.file_name().and_then(|n| n.to_str()).map(String::from)) == project {
+    let theirs = ureq::get(&design).call().ok();
+    // A project that uses a named design keeps it: the person attached it.
+    let named = theirs.as_ref().and_then(|r| r.header("x-jelly-design").map(String::from));
+    let own = detect_project(top.file_name().and_then(|n| n.to_str()).map(String::from)) == project;
+    if own && named.is_none() {
         let _ = ureq::put(&design).send_string(&md);
         return;
     }
-    let theirs = ureq::get(&design).call().ok().and_then(|r| r.into_string().ok());
-    if theirs.as_deref() != Some(md.as_str()) {
-        eprintln!("jelly: the repo's DESIGN.md is not applied to project {project}; `jelly --project {project} design --set {}` applies it", path.display());
+    if theirs.and_then(|r| r.into_string().ok()).as_deref() != Some(md.as_str()) {
+        let uses = named.map(|n| format!(", which uses design {n}")).unwrap_or_default();
+        eprintln!("jelly: the repo's DESIGN.md is not applied to project {project}{uses}; `jelly --project {project} design --set {}` applies it", path.display());
     }
 }
 

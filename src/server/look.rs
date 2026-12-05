@@ -544,8 +544,10 @@ pub(super) fn summary(app: &App, j: &crate::store::Jelly) -> String {
         line(&mut out, format!("template {} v{}{newer} · a new view or verbs by hand unlinks it", t.name, t.version));
     }
     let project = j.project();
-    if app.store.lock().expect("store lock").design_of(project).is_some() {
-        line(&mut out, format!("design   project {project} has a DESIGN.md: jelly design · its tokens as CSS variables at assets/design.css"));
+    let store = app.store.lock().expect("store lock");
+    if store.design_of(project).is_some() {
+        let which = store.uses_design(project).map_or("has a DESIGN.md".into(), |n| format!("uses design {n}"));
+        line(&mut out, format!("design   project {project} {which}: jelly design · its tokens as CSS variables at assets/design.css"));
     }
     out
 }

@@ -66,3 +66,58 @@ fn a_project_with_the_repos_design_already_hears_nothing() {
     let out = make(&daemon, &repo, &["--project", "fs", "make", "report"]);
     assert!(out.stderr.is_empty(), "{}", String::from_utf8_lossy(&out.stderr));
 }
+
+fn ok(cmd: &mut Command) -> Output {
+    let out = cmd.stdin(Stdio::null()).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    out
+}
+
+fn css(daemon: &Daemon, id: &str) -> String {
+    ureq::get(&format!("{}/j/{id}/assets/design.css", daemon.url)).call().unwrap().into_string().unwrap()
+}
+
+#[test]
+fn a_named_design_attached_to_two_groups_reaches_both_and_follows_its_changes() {
+    let daemon = Daemon::start();
+    let dir = tempfile::tempdir().unwrap();
+    let repo = repo(dir.path());
+    let (fs1, fs2) = (dir.path().join("fs1.md"), dir.path().join("fs2.md"));
+    std::fs::write(&fs1, "---\ncolors:\n  primary: \"#004F9F\"\n---\n").unwrap();
+    std::fs::write(&fs2, "---\ncolors:\n  primary: \"#00A0E0\"\n---\n").unwrap();
+
+    let said = String::from_utf8(ok(daemon.jelly().args(["design", "firstspirit", "--set"]).arg(&fs1)).stdout).unwrap();
+    assert!(said.contains("design firstspirit saved"), "{said}");
+    for p in ["portal", "shop"] {
+        ok(daemon.jelly().args(["--project", p, "design", "--use", "firstspirit"]));
+    }
+    make(&daemon, &repo, &["--project", "portal", "make", "a"]);
+    // From the repo, into its own project: the named design stays, and the repo's is not applied.
+    let out = make(&daemon, &repo, &["make", "b"]);
+    assert!(String::from_utf8_lossy(&out.stderr).contains("uses design firstspirit"), "{}", String::from_utf8_lossy(&out.stderr));
+    for id in ["portal:a", "shop:b"] {
+        assert!(css(&daemon, id).contains("#004F9F"), "{id}");
+    }
+
+    // Replacing it changes both; `jelly design` names it.
+    let said = String::from_utf8(ok(daemon.jelly().args(["design", "firstspirit", "--set"]).arg(&fs2)).stdout).unwrap();
+    assert!(said.contains("portal, shop have it now"), "{said}");
+    for id in ["portal:a", "shop:b"] {
+        assert!(css(&daemon, id).contains("#00A0E0"), "{id}");
+    }
+    let shown = ok(daemon.jelly().args(["--project", "shop", "design"]));
+    assert!(String::from_utf8_lossy(&shown.stderr).contains("shop uses design firstspirit"));
+    assert_eq!(String::from_utf8(shown.stdout).unwrap(), std::fs::read_to_string(&fs2).unwrap());
+    let listed = String::from_utf8(ok(daemon.jelly().args(["design", "--list"])).stdout).unwrap();
+    assert!(listed.contains("firstspirit  used by portal, shop"), "{listed}");
+
+    // Removing it is refused while used; --set gives a project its own and detaches it.
+    let refused = daemon.jelly().args(["design", "firstspirit", "--rm"]).stdin(Stdio::null()).output().unwrap();
+    assert!(!refused.status.success() && String::from_utf8_lossy(&refused.stderr).contains("portal, shop"));
+    let said = String::from_utf8(ok(daemon.jelly().args(["--project", "shop", "design", "--set"]).arg(repo.join("DESIGN.md"))).stdout).unwrap();
+    assert!(said.contains("no longer uses design firstspirit"), "{said}");
+    assert!(css(&daemon, "shop:b").contains("#B8422E"));
+    assert!(css(&daemon, "portal:a").contains("#00A0E0"), "the other group still uses it");
+    ok(daemon.jelly().args(["--project", "portal", "design", "--use", ""]));
+    ok(daemon.jelly().args(["design", "firstspirit", "--rm"]));
+}
