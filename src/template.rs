@@ -86,6 +86,38 @@ pub fn versions(home: &Path, name: &str) -> Result<Vec<Version>, Error> {
     Ok(out)
 }
 
+/// A name under `setup/`: `/`-separated segments that each pass `valid_file`, so
+/// it cannot be empty, absolute, `..`, or hold a backslash or colon.
+pub fn valid_path(path: &str) -> Result<(), Error> {
+    if path.is_empty() || path.split('/').any(str::is_empty) {
+        return Err(Error::Invalid(format!("bad file path {path:?}: empty segment")));
+    }
+    path.split('/').try_for_each(valid_file)
+}
+
+/// The files of a folder, sorted, as (name, path); with `deep`, those of its
+/// subfolders too, named `sub/file`. A missing folder has none.
+pub fn list(root: &Path, deep: bool) -> Result<Vec<(String, PathBuf)>, String> {
+    fn walk(dir: &Path, prefix: &str, deep: bool, out: &mut Vec<(String, PathBuf)>) -> Result<(), String> {
+        let Ok(entries) = fs::read_dir(dir) else { return Ok(()) };
+        let mut paths: Vec<PathBuf> = entries.flatten().map(|f| f.path()).collect();
+        paths.sort();
+        for p in paths {
+            let name = p.file_name().and_then(|n| n.to_str()).ok_or_else(|| format!("{}: not a file name", p.display()))?;
+            let rel = format!("{prefix}{name}");
+            if p.is_file() {
+                out.push((rel, p));
+            } else if p.is_dir() && deep {
+                walk(&p, &format!("{rel}/"), deep, out)?;
+            }
+        }
+        Ok(())
+    }
+    let mut out = Vec::new();
+    walk(root, "", deep, &mut out)?;
+    Ok(out)
+}
+
 /// The newest version of a template.
 pub fn latest(home: &Path, name: &str) -> Result<u64, Error> {
     Ok(versions(home, name)?.last().map_or(0, |v| v.version))
@@ -108,11 +140,9 @@ pub fn read(home: &Path, name: &str, n: Option<u64>) -> Result<(u64, Files), Err
         Err(_) => Value::Object(Default::default()),
     };
     let folder = |sub: &str| -> Result<Vec<(String, Vec<u8>)>, Error> {
-        let mut paths: Vec<PathBuf> = fs::read_dir(at.join(sub)).into_iter().flatten().flatten().map(|f| f.path()).filter(|p| p.is_file()).collect();
-        paths.sort();
         let mut out = Vec::new();
-        for path in paths {
-            let Some(file) = path.file_name().and_then(|f| f.to_str()).filter(|f| valid_file(f).is_ok()).map(String::from) else { continue };
+        for (file, path) in list(&at.join(sub), sub == "setup").unwrap_or_default() {
+            if valid_path(&file).is_err() { continue }
             let bytes = fs::read(&path).map_err(|e| Error::Invalid(format!("could not read {sub}/{file} of template {name} v{n}: {e}")))?;
             out.push((file, bytes));
         }
@@ -140,11 +170,8 @@ pub fn read_dir(dir: &Path) -> Result<Files, String> {
         Err(_) => Value::Object(Default::default()),
     };
     let folder = |sub: &str| -> Result<Vec<(String, Vec<u8>)>, String> {
-        let mut paths: Vec<PathBuf> = fs::read_dir(dir.join(sub)).into_iter().flatten().flatten().map(|f| f.path()).filter(|p| p.is_file()).collect();
-        paths.sort();
         let mut out = Vec::new();
-        for p in paths {
-            let name = p.file_name().and_then(|n| n.to_str()).ok_or_else(|| format!("{}: not a file name", p.display()))?.to_string();
+        for (name, p) in list(&dir.join(sub), sub == "setup")? {
             out.push((name, fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?));
         }
         Ok(out)
@@ -175,8 +202,11 @@ pub fn save_body(files: &Files, note: &str, by: &str) -> Value {
 pub fn save(home: &Path, name: &str, files: &Files, note: &str, by: &str) -> Result<u64, Error> {
     let at = dir(home, name)?;
     crate::verbs::check(&files.verbs).map_err(|e| Error::Invalid(format!("verbs rejected, template not saved: {e}")))?;
-    for (file, _) in files.assets.iter().chain(&files.setup_files) {
+    for (file, _) in &files.assets {
         valid_file(file)?;
+    }
+    for (file, _) in &files.setup_files {
+        valid_path(file)?;
     }
     if files.setup.trim().is_empty() && !files.setup_files.is_empty() {
         return Err(Error::Invalid(format!("setup/ needs a {SETUP} that says how to use its files; template not saved")));
@@ -196,7 +226,11 @@ pub fn save(home: &Path, name: &str, files: &Files, note: &str, by: &str) -> Res
         .and_then(|()| fs::write(part.join("version.json"), serde_json::to_string_pretty(&meta).unwrap_or_default()))
         .and_then(|()| files.assets.iter().try_for_each(|(f, b)| fs::write(part.join("assets").join(f), b)))
         .and_then(|()| if files.setup.trim().is_empty() { Ok(()) } else { fs::write(part.join(SETUP), &files.setup) })
-        .and_then(|()| files.setup_files.iter().try_for_each(|(f, b)| fs::write(part.join("setup").join(f), b)))
+        .and_then(|()| files.setup_files.iter().try_for_each(|(f, b)| {
+            let to = part.join("setup").join(f);
+            if let Some(up) = to.parent() { fs::create_dir_all(up)?; }
+            fs::write(to, b)
+        }))
         .and_then(|()| fs::rename(&part, at.join(n.to_string())));
     if let Err(e) = written {
         let _ = fs::remove_dir_all(&part);
@@ -289,6 +323,25 @@ mod tests {
         let mut bad = with.clone();
         bad.setup_files = vec![("../x.sh".into(), b"x".to_vec())];
         assert!(save(home.path(), "t", &bad, "", "agent").is_err());
+        for path in ["a/../b", "../x", "/abs", "a//b", r"a\b", "a:b", "a/", "", "a/.hid"] {
+            let mut bad = with.clone();
+            bad.setup_files = vec![(path.into(), b"x".to_vec())];
+            assert!(save(home.path(), "t", &bad, "", "agent").is_err(), "{path:?} accepted");
+        }
         assert_eq!(latest(home.path(), "t").unwrap(), 2, "nothing saved by a refused save");
+        let mut nested = with.clone();
+        nested.setup_files = vec![("archon/x.yaml".into(), b"a: 1
+".to_vec()), ("feed.sh".into(), b"x".to_vec())];
+        assert_eq!(save(home.path(), "t", &nested, "", "agent").unwrap(), 3);
+        let (_, three) = read(home.path(), "t", Some(3)).unwrap();
+        assert_eq!(three.setup_files, nested.setup_files, "subfolders round-trip");
+        let dir = home.path().join("out");
+        fs::create_dir_all(dir.join("setup/archon")).unwrap();
+        fs::write(dir.join("view.html"), "v").unwrap();
+        fs::write(dir.join("verbs.js"), "").unwrap();
+        fs::write(dir.join("setup/archon/x.yaml"), "a: 1
+").unwrap();
+        assert_eq!(read_dir(&dir).unwrap().setup_files, vec![("archon/x.yaml".to_string(), b"a: 1
+".to_vec())]);
     }
 }

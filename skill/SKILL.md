@@ -360,7 +360,8 @@ jelly template factory-run --rm            # refused while a jelly is made from 
   scripts, schedules or a repo's own files can say how, so the next agent sets a
   copy up without rediscovering it: put `SETUP.md` (prerequisites, the settings
   to give, each script and how to start, stop and check it, which keys an agent
-  writes by hand and by what rules) and its scripts in `setup/` beside
+  writes by hand and by what rules) and its scripts in `setup/` (subfolders like
+  `setup/archon/` are kept; names use letters, digits, `.`, `-`, `_`) beside
   TEMPLATE.md. They are saved with the version but never copied into a copy or
   served. `jelly make --template` and `jelly template T` say when a version has
   them, and `jelly template T --out DIR` writes them: follow `DIR/SETUP.md`.

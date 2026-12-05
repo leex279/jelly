@@ -530,9 +530,12 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
                     std::fs::create_dir_all(dir.join(sub)).map_err(|e| format!("{}: {e}", dir.join(sub).display()))?;
                 }
                 for (file, b64) in &files {
-                    store::valid_file(file).map_err(|e| format!("cannot store {sub}/{file} here: {e}"))?;
+                    let ok = if sub == "setup" { template::valid_path(file) } else { store::valid_file(file) };
+                    ok.map_err(|e| format!("cannot store {sub}/{file} here: {e}"))?;
                     let bytes = base64::engine::general_purpose::STANDARD.decode(b64.as_str().unwrap_or("")).map_err(|e| format!("{sub}/{file}: {e}"))?;
-                    std::fs::write(dir.join(sub).join(file), bytes).map_err(|e| format!("{sub}/{file}: {e}"))?;
+                    let to = dir.join(sub).join(file);
+                    if let Some(up) = to.parent() { std::fs::create_dir_all(up).map_err(|e| format!("{}: {e}", up.display()))?; }
+                    std::fs::write(to, bytes).map_err(|e| format!("{sub}/{file}: {e}"))?;
                 }
                 Ok(files.len())
             };
