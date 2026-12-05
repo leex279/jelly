@@ -14,7 +14,10 @@ part of it, and you hear all of it.
 **A prototype looks like their product, not like jelly.** When you show a
 feature, a screen or a flow for the person's project, build it from that
 project's own stylesheets, tokens, components and markup. Read its DESIGN.md or
-component code first. jelly has no component library on purpose; what it gives
+component code first. When the project has a DESIGN.md (`jelly design`), a view
+in it links `<link rel="stylesheet" href="assets/design.css">` and uses its tokens
+as CSS variables (`var(--color-primary)`); that file goes along on exports and
+shares. jelly has no component library on purpose; what it gives
 you is frames, such as the `compare` recipe, that hold your screens and make
 them easy to walk through and act on.
 
@@ -353,7 +356,8 @@ jelly share plan --to ana@example.com --days 7   # links work for a day unless y
 jelly unshare quiz --pin         # ends the PIN for its whole room; people already in stay; the next --pin makes a new one
 jelly unshare plan --to ana@example.com # only Ana's links stop (PIN joiners too); `jelly unshare plan` stops them all
 jelly takedown <link>            # a reported share on your relay, by its link or share id: deleted there, every link stops
-jelly design                     # the repo's DESIGN.md; views can link /p/<project>/design.css
+jelly design                     # this project's DESIGN.md; views link assets/design.css for its tokens
+jelly design --set DESIGN.md     # give the project a design; `jelly make` from a repo gives the repo's to the repo's own project only
 jelly keep plan                  # keep it; jellies nobody keeps are archived after a quiet week and removed 30 days later
 jelly unkeep plan                # stop keeping it
 jelly rm plan

@@ -539,8 +539,8 @@ pub(super) fn summary(app: &App, j: &crate::store::Jelly) -> String {
         line(&mut out, format!("person   {} {}{}", ago(e.at_ms), viewer(&e.by).map(|n| format!("{n} ")).unwrap_or_default(), e.describe()));
     }
     let project = j.project();
-    if !project.is_empty() && app.store.lock().expect("store lock").project_dir(project).is_ok_and(|d| d.join("DESIGN.md").exists()) {
-        line(&mut out, format!("design   project {project} has a DESIGN.md: jelly design · CSS variables at /p/{project}/design.css"));
+    if app.store.lock().expect("store lock").design_of(project).is_some() {
+        line(&mut out, format!("design   project {project} has a DESIGN.md: jelly design · its tokens as CSS variables at assets/design.css"));
     }
     out
 }

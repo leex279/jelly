@@ -298,5 +298,7 @@ typechecks it. Neither deploys anything.
 ## Not on a share
 
 `jelly.other()` (other jellies), the jelly page around it, the agent's
-"working" banner, and the project's `design.css`. Assets are served by share
+"working" banner, and `/p/<project>/design.css`. A view that links
+`assets/design.css` has its project's design on a share too, as it was when
+the jelly was shared: the daemon puts it there as an asset. Assets are served by share
 id, so someone who kept a revoked link's page source can still fetch them.

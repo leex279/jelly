@@ -867,10 +867,16 @@ async fn asset(State(app): State<Shared>, Path((name, file)): Path<(String, Stri
     }
     let dir = {
         let store = app.store.lock().expect("store lock");
-        match store.get(&name) {
-            Ok(_) => store.asset_dir(&name),
-            Err(_) => return StatusCode::NOT_FOUND.into_response(),
+        if store.get(&name).is_err() {
+            return StatusCode::NOT_FOUND.into_response();
         }
+        // Without a file of its own, `assets/design.css` is the project's design.
+        if file == crate::design::ASSET {
+            if let Some(css) = store.design_asset(&name) {
+                return ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], css).into_response();
+            }
+        }
+        store.asset_dir(&name)
     };
     match tokio::fs::read(dir.join(&file)).await {
         Ok(bytes) => ([(header::CONTENT_TYPE, content_type(&file))], bytes).into_response(),
@@ -1004,19 +1010,21 @@ async fn put_design(State(app): State<Shared>, Path(project): Path<String>, body
 }
 
 async fn get_design(State(app): State<Shared>, Path(project): Path<String>) -> Response {
-    let Ok(dir) = app.store.lock().expect("store lock").project_dir(&project) else { return StatusCode::NOT_FOUND.into_response() };
-    match std::fs::read_to_string(dir.join("DESIGN.md")) {
-        Ok(t) => ([(header::CONTENT_TYPE, "text/markdown; charset=utf-8")], t).into_response(),
-        Err(_) => (StatusCode::NOT_FOUND, format!("project {project} has no DESIGN.md")).into_response(),
+    match app.store.lock().expect("store lock").design_of(&project) {
+        Some(t) => ([(header::CONTENT_TYPE, "text/markdown; charset=utf-8")], t).into_response(),
+        None => (StatusCode::NOT_FOUND, format!("project {project} has no DESIGN.md")).into_response(),
     }
 }
 
 /// The DESIGN.md tokens as CSS variables: `--color-primary`, `--rounded-md`,
-/// `--spacing-sm`, `--typography-h1-font-size`, …
+/// `--spacing-sm`, `--typography-h1-font-size`, … A view reaches the same
+/// stylesheet as `assets/design.css`, which also works in exports and shares.
 async fn design_css(State(app): State<Shared>, Path(project): Path<String>) -> Response {
-    let Ok(dir) = app.store.lock().expect("store lock").project_dir(&project) else { return StatusCode::NOT_FOUND.into_response() };
-    let text = std::fs::read_to_string(dir.join("DESIGN.md")).unwrap_or_default();
-    let css = format!(":root {{\n{}}}\n", crate::design::css_vars(&text));
+    let store = app.store.lock().expect("store lock");
+    if store.project_dir(&project).is_err() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let css = crate::design::stylesheet(&store.design_of(&project).unwrap_or_default());
     ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], css).into_response()
 }
 
@@ -1160,6 +1168,33 @@ mod tests {
             let response = asset(State(app.clone()), Path(("test:x".into(), file.into()))).await;
             assert_eq!(response.status(), StatusCode::NOT_FOUND, "{file}");
         }
+    }
+
+    async fn body_of(response: Response) -> (StatusCode, String) {
+        let status = response.status();
+        (status, String::from_utf8(axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap().to_vec()).unwrap())
+    }
+
+    #[tokio::test]
+    async fn assets_design_css_is_the_projects_design_unless_the_jelly_has_its_own() {
+        let (home, app) = app();
+        create_page(&app, "PAGE", false).await;
+        let as_asset = || asset(State(app.clone()), Path(("test:x".into(), "design.css".into())));
+        assert_eq!(as_asset().await.status(), StatusCode::NOT_FOUND, "no design, no file");
+
+        let log = std::fs::read(home.path().join("events.jsonl")).unwrap();
+        std::fs::create_dir_all(home.path().join("projects/test")).unwrap();
+        std::fs::write(home.path().join("projects/test/DESIGN.md"), "---\ncolors:\n  primary: \"#B8422E\"\n---\n").unwrap();
+        let (status, css) = body_of(as_asset().await).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(css, ":root {\n  --color-primary: #B8422E;\n}\n");
+        // The project's own stylesheet route still answers the same tokens.
+        assert_eq!(body_of(design_css(State(app.clone()), Path("test".into())).await).await.1, css);
+        assert_eq!(std::fs::read(home.path().join("events.jsonl")).unwrap(), log, "a design is read, never logged");
+
+        let _ = put_asset(State(app.clone()), Path(("test:x".into(), "design.css".into())),
+            Query(AssetQ { by: Some("test".into()) }), Bytes::from_static(b"/* mine */")).await.unwrap();
+        assert_eq!(body_of(as_asset().await).await, (StatusCode::OK, "/* mine */".into()), "the jelly's own file wins");
     }
 
     #[tokio::test]

@@ -1097,6 +1097,24 @@ impl Store {
         &self.dir
     }
 
+    /// The DESIGN.md of a project, if it has one.
+    pub fn design_of(&self, project: &str) -> Option<String> {
+        if project.is_empty() {
+            return None;
+        }
+        fs::read_to_string(self.project_dir(project).ok()?.join("DESIGN.md")).ok()
+    }
+
+    /// What a jelly serves as `assets/design.css` when it has no file of its
+    /// own by that name: its project's design tokens. None without a design.
+    pub fn design_asset(&self, name: &str) -> Option<String> {
+        let j = self.get(name).ok()?;
+        if self.asset_dir(name).join(crate::design::ASSET).exists() {
+            return None;
+        }
+        self.design_of(j.project()).map(|md| crate::design::stylesheet(&md))
+    }
+
     pub fn asset_dir(&self, name: &str) -> PathBuf {
         self.dir.join("assets").join(crate::disk::name(name))
     }
