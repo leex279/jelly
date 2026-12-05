@@ -1,6 +1,7 @@
 //! `jelly`: the daemon and the CLI agents use to make and shape jellies.
 
 mod address;
+mod catalog;
 mod cli;
 mod design;
 mod disk;
@@ -161,7 +162,7 @@ fn run(cli: Cli) -> Result<(), CommandError> {
 }
 
 fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), String>) -> Result<(), CommandError> {
-    if !matches!(cli.cmd, Cmd::Serve { .. } | Cmd::Recipes { .. } | Cmd::Relay { .. } | Cmd::Takedown { .. } | Cmd::Setup { .. } | Cmd::Update | Cmd::Doctor | Cmd::PlanApproved | Cmd::Use { .. }) && startup::is_default_endpoint(&cli.url) {
+    if !matches!(cli.cmd, Cmd::Serve { .. } | Cmd::Recipes { .. } | Cmd::Relay { .. } | Cmd::Takedown { .. } | Cmd::Setup { .. } | Cmd::Update | Cmd::Doctor | Cmd::PlanApproved | Cmd::Use { .. } | Cmd::Catalog { rm: true, .. } | Cmd::Catalog { check: Some(_), .. }) && startup::is_default_endpoint(&cli.url) {
         cli.url = startup::DEFAULT_URL.into();
         let quiet = matches!(cli.cmd, Cmd::Hear { hook: true, .. });
         if let Err(e) = start(&cli.url, quiet) {
@@ -172,7 +173,7 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
     let by = cli.by.clone().unwrap_or_else(|| "agent".into());
     let json = cli.json;
     if json && matches!(cli.cmd, Cmd::Serve { .. } | Cmd::Recipes { .. } | Cmd::Setup { .. } | Cmd::Update | Cmd::Open { .. } | Cmd::Pull { .. } | Cmd::Dev { .. }
-        | Cmd::Design { .. } | Cmd::Asset { .. } | Cmd::Pr { .. } | Cmd::Share { .. } | Cmd::Unshare { .. } | Cmd::Relay { .. } | Cmd::Takedown { .. } | Cmd::Trust { .. } | Cmd::Use { .. } | Cmd::Hear { wait: false, .. }) {
+        | Cmd::Design { .. } | Cmd::Catalog { .. } | Cmd::Asset { .. } | Cmd::Pr { .. } | Cmd::Share { .. } | Cmd::Unshare { .. } | Cmd::Relay { .. } | Cmd::Takedown { .. } | Cmd::Trust { .. } | Cmd::Use { .. } | Cmd::Hear { wait: false, .. }) {
         return Err("this command has no --json output".into());
     }
     // A change prints the daemon's event as it is, or one line about it.
@@ -487,30 +488,10 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
             Ok(())
         }
         Cmd::Template { name: Some(t), set: Some(dir), note, .. } => {
-            use base64::Engine as _;
-            let file = |f: &str| dir.join(f);
-            let view = read(&file("view.html"))?;
-            let verbs = read(&file("verbs.js"))?;
-            let state: Value = match std::fs::read_to_string(file("state.json")) {
-                Ok(s) => serde_json::from_str(&s).map_err(|e| format!("{}: not JSON: {e}", file("state.json").display()))?,
-                Err(_) => json!({}),
-            };
-            let doc = std::fs::read_to_string(file(template::DOC)).unwrap_or_default();
-            let setup = std::fs::read_to_string(file(template::SETUP)).unwrap_or_default();
-            // A folder's files, by name, in base64.
-            let folder = |sub: &str| -> Result<serde_json::Map<String, Value>, String> {
-                let mut out = serde_json::Map::new();
-                let mut paths: Vec<PathBuf> = std::fs::read_dir(file(sub)).into_iter().flatten().flatten().map(|f| f.path()).filter(|p| p.is_file()).collect();
-                paths.sort();
-                for p in paths {
-                    let name = p.file_name().and_then(|n| n.to_str()).ok_or_else(|| format!("{}: not a file name", p.display()))?.to_string();
-                    let bytes = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-                    out.insert(name, json!(base64::engine::general_purpose::STANDARD.encode(bytes)));
-                }
-                Ok(out)
-            };
-            let body = json!({"view": view, "verbs": verbs, "state": state, "doc": doc, "assets": folder("assets")?,
-                "setup": setup, "setup_files": folder("setup")?, "note": note.unwrap_or_default(), "by": by});
+            catalog::check_item_name(&dir, "template", &t)?;
+            let files = template::read_dir(&dir)?;
+            let doc = files.doc.clone();
+            let body = template::save_body(&files, &note.unwrap_or_default(), &by);
             let saved = send("PUT", &format!("{}/api/templates/{}", cli.url, encode(&t)), body)?;
             if json {
                 return print(saved);
@@ -542,6 +523,7 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
             write("verbs.js", v["verbs"].as_str().unwrap_or(""))?;
             write("state.json", &serde_json::to_string_pretty(&v["state"]).unwrap_or_default())?;
             write(template::DOC, v["doc"].as_str().unwrap_or(""))?;
+            catalog::write_item(&dir, "template", &t, &template::about(v["doc"].as_str().unwrap_or("")))?;
             let unpack = |key: &str, sub: &str| -> Result<usize, String> {
                 let files = v[key].as_object().cloned().unwrap_or_default();
                 if !files.is_empty() {
@@ -563,7 +545,7 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
                 }
                 None => String::new(),
             };
-            output(format_args!("{}/  view.html  verbs.js  state.json  {}  assets/ ({assets}){setup_line}  (template {t} v{n})\n", dir.display(), template::DOC))?;
+            output(format_args!("{}/  view.html  verbs.js  state.json  {}  {}  assets/ ({assets}){setup_line}  (template {t} v{n})\n", dir.display(), template::DOC, catalog::ITEM))?;
             if setup.is_some() {
                 output(format_args!("To set up what feeds a copy, follow {}\n", dir.join(template::SETUP).display()))?;
             }
@@ -1011,6 +993,22 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
                     Ok(ev) => output(format_args!("shaped v{} ({})\n", ev["version"], [view.is_some().then_some("view"), verbs.is_some().then_some("verbs")].into_iter().flatten().collect::<Vec<_>>().join(" + ")))?,
                     Err(e) => { eprintln!("not shaped: {e}"); },
                 }
+            }
+        }
+        Cmd::Catalog { name, add, update, rm, install, check, yes, force } => {
+            let home = default_home()?;
+            let client = catalog::Client { url: cli.url.clone(), by: by.clone() };
+            let args = catalog::Args { name, add, update, rm, install, check, yes, force };
+            let mut failed = None;
+            let result = catalog::run(&home, &client, args, &mut |line| {
+                if failed.is_none() {
+                    failed = output(format_args!("{line}
+")).err();
+                }
+            });
+            match failed {
+                Some(e) => Err(e),
+                None => result.map_err(Into::into),
             }
         }
         Cmd::Design { list: true, .. } => {
