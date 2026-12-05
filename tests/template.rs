@@ -114,6 +114,40 @@ fn one_template_many_copies_each_pinned_until_upgraded() {
 }
 
 #[test]
+fn a_template_says_how_to_set_up_a_copys_data_without_giving_it_the_files() {
+    let daemon = Daemon::start();
+    let dir = tempfile::tempdir().unwrap();
+    let v1 = dir.path().join("v1");
+    folder(&v1, "<h1>one</h1>", "const verbs = {};");
+    std::fs::write(v1.join("SETUP.md"), "# Setup\n\nRun `setup/feed.sh` every 5 minutes with JELLY=project:run.\n").unwrap();
+    std::fs::create_dir_all(v1.join("setup")).unwrap();
+    std::fs::write(v1.join("setup/feed.sh"), "#!/bin/sh\njelly set \"$JELLY\" --at /items '[]'\n").unwrap();
+    ok(daemon.jelly().args(["template", "t", "--set"]).arg(&v1));
+
+    let shown = ok(daemon.jelly().args(["template", "t"]));
+    assert!(shown.contains("Setup: v1 says how to feed a copy its data in SETUP.md and setup/ (1 files)"), "{shown}");
+    let made = ok(daemon.jelly().args(["--project", "p", "make", "run", "--template", "t"]));
+    assert!(made.contains("t says how to feed p:run its data: `jelly template t --out DIR --to 1` writes SETUP.md and setup/ (1 files)"), "{made}");
+    // The copy gets the template's assets, never its setup files.
+    assert_eq!(asset(&daemon, "p:run", "logo.svg"), "12");
+    assert!(ureq::get(&format!("{}/j/p:run/assets/feed.sh", daemon.url)).call().is_err());
+
+    let out = dir.path().join("out");
+    let said = ok(daemon.jelly().args(["template", "t", "--out"]).arg(&out));
+    assert!(said.contains("SETUP.md  setup/ (1)") && said.contains("follow"), "{said}");
+    for f in ["SETUP.md", "setup/feed.sh"] {
+        assert_eq!(std::fs::read(out.join(f)).unwrap(), std::fs::read(v1.join(f)).unwrap(), "{f}");
+    }
+
+    // A version without them says nothing about setup.
+    let v2 = dir.path().join("v2");
+    folder(&v2, "<h1>two</h1>", "const verbs = {};");
+    ok(daemon.jelly().args(["template", "t", "--set"]).arg(&v2));
+    assert!(!ok(daemon.jelly().args(["template", "t"])).contains("Setup:"));
+    assert!(!ok(daemon.jelly().args(["--project", "q", "make", "run", "--template", "t"])).contains("says how to feed"));
+}
+
+#[test]
 fn verbs_that_do_not_load_are_refused_at_save() {
     let daemon = Daemon::start();
     let dir = tempfile::tempdir().unwrap();

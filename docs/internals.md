@@ -291,7 +291,11 @@ event or bumps a version.
 A template is a jelly's layout saved once and made in many projects. Each version
 is a folder in the daemon's home, `templates/<name>/<n>/` (`n` from 1): `view.html`,
 `verbs.js`, `state.json` (the example state), `TEMPLATE.md`, `assets/` and
-`version.json` (`{note, by, at_ms}`). A save writes a hidden folder and renames it,
+`version.json` (`{note, by, at_ms}`), and optionally `SETUP.md` with `setup/`: how
+an agent sets up what feeds a copy, and its scripts. Those stay in the version:
+a copy gets `assets/` only, so a setup file is never served or shared, and
+`jelly template T --out` is how an agent gets them. `setup/` without a
+`SETUP.md` is refused. A save writes a hidden folder and renames it,
 so a version is there whole or not at all, and never changes after (`template.rs`).
 Saves take one lock, so two never get the same number; verbs that do not load are
 refused before anything is written.

@@ -13,6 +13,12 @@ use std::path::{Path, PathBuf};
 /// What a template is about and how its copies get their data, for people and agents.
 pub const DOC: &str = "TEMPLATE.md";
 
+/// Optional: how an agent sets up what feeds a copy (scripts, schedules, the
+/// data a project must provide), with the files in `setup/`. Saved with each
+/// version, never copied into a copy or served: `jelly template T --out DIR`
+/// writes them for the agent that sets a copy up.
+pub const SETUP: &str = "SETUP.md";
+
 /// One version's files.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Files {
@@ -24,6 +30,10 @@ pub struct Files {
     pub doc: String,
     /// The template's own assets, copied into each copy.
     pub assets: Vec<(String, Vec<u8>)>,
+    /// SETUP.md, empty when the template has none.
+    pub setup: String,
+    /// The files SETUP.md uses, from `setup/`: scripts, configs.
+    pub setup_files: Vec<(String, Vec<u8>)>,
 }
 
 /// Who saved a version, when, and what changed.
@@ -97,15 +107,27 @@ pub fn read(home: &Path, name: &str, n: Option<u64>) -> Result<(u64, Files), Err
         Ok(s) => serde_json::from_str(&s).map_err(|e| Error::Invalid(format!("state.json of template {name} v{n} is not JSON: {e}")))?,
         Err(_) => Value::Object(Default::default()),
     };
-    let mut assets = Vec::new();
-    let mut files: Vec<PathBuf> = fs::read_dir(at.join("assets")).into_iter().flatten().flatten().map(|f| f.path()).filter(|p| p.is_file()).collect();
-    files.sort();
-    for path in files {
-        let Some(file) = path.file_name().and_then(|f| f.to_str()).filter(|f| valid_file(f).is_ok()).map(String::from) else { continue };
-        let bytes = fs::read(&path).map_err(|e| Error::Invalid(format!("could not read asset {file} of template {name} v{n}: {e}")))?;
-        assets.push((file, bytes));
-    }
-    Ok((n, Files { view: text("view.html")?, verbs: text("verbs.js")?, state, doc: fs::read_to_string(at.join(DOC)).unwrap_or_default(), assets }))
+    let folder = |sub: &str| -> Result<Vec<(String, Vec<u8>)>, Error> {
+        let mut paths: Vec<PathBuf> = fs::read_dir(at.join(sub)).into_iter().flatten().flatten().map(|f| f.path()).filter(|p| p.is_file()).collect();
+        paths.sort();
+        let mut out = Vec::new();
+        for path in paths {
+            let Some(file) = path.file_name().and_then(|f| f.to_str()).filter(|f| valid_file(f).is_ok()).map(String::from) else { continue };
+            let bytes = fs::read(&path).map_err(|e| Error::Invalid(format!("could not read {sub}/{file} of template {name} v{n}: {e}")))?;
+            out.push((file, bytes));
+        }
+        Ok(out)
+    };
+    let optional = |file: &str| fs::read_to_string(at.join(file)).unwrap_or_default();
+    Ok((n, Files {
+        view: text("view.html")?,
+        verbs: text("verbs.js")?,
+        state,
+        doc: optional(DOC),
+        assets: folder("assets")?,
+        setup: optional(SETUP),
+        setup_files: folder("setup")?,
+    }))
 }
 
 /// Saves `files` as the template's next version and returns its number. An
@@ -113,15 +135,18 @@ pub fn read(home: &Path, name: &str, n: Option<u64>) -> Result<(u64, Files), Err
 pub fn save(home: &Path, name: &str, files: &Files, note: &str, by: &str) -> Result<u64, Error> {
     let at = dir(home, name)?;
     crate::verbs::check(&files.verbs).map_err(|e| Error::Invalid(format!("verbs rejected, template not saved: {e}")))?;
-    for (file, _) in &files.assets {
+    for (file, _) in files.assets.iter().chain(&files.setup_files) {
         valid_file(file)?;
+    }
+    if files.setup.trim().is_empty() && !files.setup_files.is_empty() {
+        return Err(Error::Invalid(format!("setup/ needs a {SETUP} that says how to use its files; template not saved")));
     }
     let n = versions(home, name).map_or(0, |v| v.last().map_or(0, |v| v.version)) + 1;
     let fail = |e: std::io::Error| Error::Invalid(format!("could not save template {name}: {e}"));
     // Written beside the versions under a hidden name, then renamed: a version is there whole or not at all.
     let part = at.join(format!(".saving-{n}"));
     let _ = fs::remove_dir_all(&part);
-    fs::create_dir_all(part.join("assets")).map_err(fail)?;
+    fs::create_dir_all(part.join("assets")).and_then(|()| fs::create_dir_all(part.join("setup"))).map_err(fail)?;
     let meta = Version { version: n, note: note.trim().into(), by: by.into(), at_ms: crate::server::now_ms() };
     let state = serde_json::to_string_pretty(&files.state).unwrap_or_else(|_| "{}".into());
     let written = fs::write(part.join("view.html"), &files.view)
@@ -130,6 +155,8 @@ pub fn save(home: &Path, name: &str, files: &Files, note: &str, by: &str) -> Res
         .and_then(|()| fs::write(part.join(DOC), &files.doc))
         .and_then(|()| fs::write(part.join("version.json"), serde_json::to_string_pretty(&meta).unwrap_or_default()))
         .and_then(|()| files.assets.iter().try_for_each(|(f, b)| fs::write(part.join("assets").join(f), b)))
+        .and_then(|()| if files.setup.trim().is_empty() { Ok(()) } else { fs::write(part.join(SETUP), &files.setup) })
+        .and_then(|()| files.setup_files.iter().try_for_each(|(f, b)| fs::write(part.join("setup").join(f), b)))
         .and_then(|()| fs::rename(&part, at.join(n.to_string())));
     if let Err(e) = written {
         let _ = fs::remove_dir_all(&part);
@@ -161,7 +188,7 @@ mod tests {
     use serde_json::json;
 
     fn files(view: &str) -> Files {
-        Files { view: view.into(), verbs: "const verbs = {};".into(), state: json!({"repo": "example/repo"}), doc: "# Factory run\n\nState: repo.".into(), assets: vec![("logo.svg".into(), b"<svg/>".to_vec())] }
+        Files { view: view.into(), verbs: "const verbs = {};".into(), state: json!({"repo": "example/repo"}), doc: "# Factory run\n\nState: repo.".into(), assets: vec![("logo.svg".into(), b"<svg/>".to_vec())], ..Files::default() }
     }
 
     #[test]
@@ -201,5 +228,27 @@ mod tests {
         remove(home.path(), "t").unwrap();
         assert!(names(home.path()).is_empty());
         assert!(remove(home.path(), "t").is_err());
+    }
+
+    #[test]
+    fn setup_instructions_and_files_are_kept_with_their_version() {
+        let home = tempfile::tempdir().unwrap();
+        let mut with = files("<p>one</p>");
+        with.setup = "# Setup\n\nRun setup/feed.sh every 5 minutes.".into();
+        with.setup_files = vec![("feed.sh".into(), b"#!/bin/sh\necho {}".to_vec())];
+        save(home.path(), "t", &with, "", "agent").unwrap();
+        save(home.path(), "t", &files("<p>two</p>"), "", "agent").unwrap();
+        let (_, one) = read(home.path(), "t", Some(1)).unwrap();
+        assert_eq!((one.setup.as_str(), one.setup_files.clone()), (with.setup.as_str(), with.setup_files.clone()));
+        let (_, two) = read(home.path(), "t", Some(2)).unwrap();
+        assert!(two.setup.is_empty() && two.setup_files.is_empty(), "each version has its own");
+
+        let mut orphan = files("<p>three</p>");
+        orphan.setup_files = vec![("feed.sh".into(), b"x".to_vec())];
+        assert!(save(home.path(), "t", &orphan, "", "agent").unwrap_err().to_string().contains("SETUP.md"));
+        let mut bad = with.clone();
+        bad.setup_files = vec![("../x.sh".into(), b"x".to_vec())];
+        assert!(save(home.path(), "t", &bad, "", "agent").is_err());
+        assert_eq!(latest(home.path(), "t").unwrap(), 2, "nothing saved by a refused save");
     }
 }
