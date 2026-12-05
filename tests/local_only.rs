@@ -27,7 +27,7 @@ fn raw(addr: &str, request: &str) -> (String, String) {
 /// jelly has no login, so only this machine may use it: another website cannot
 /// read events over the WebSocket or call verbs, a rebound DNS name cannot reach
 /// the API, a crafted link cannot run script on the daemon's address, and the
-/// design routes cannot leave the home (#8, #66). The CLI and jelly's own pages
+/// design and template routes cannot leave the home (#8, #66). The CLI and jelly's own pages
 /// keep working.
 #[test]
 fn only_this_machine_can_use_the_daemon() {
@@ -65,6 +65,16 @@ fn only_this_machine_can_use_the_daemon() {
     // The design routes stay inside the home.
     assert!(ureq::put(&format!("{url}/api/projects/..%2F..%2Fescape/design")).send_string("x").is_err());
     assert!(!home.path().join("escape").exists() && !home.path().parent().unwrap().join("escape").exists());
+    // So do the template routes, and another site cannot save a template.
+    let template = json!({"view": "<p>t</p>", "verbs": "const verbs = {};", "by": "test"});
+    for name in ["..%2F..%2Fescape", "..", "a%3Ab"] {
+        assert!(ureq::put(&format!("{url}/api/templates/{name}")).send_json(template.clone()).is_err(), "{name}");
+    }
+    assert!(!home.path().join("escape").exists() && !home.path().parent().unwrap().join("escape").exists());
+    let body = template.to_string();
+    let saved = raw(&addr, &format!("PUT /api/templates/t HTTP/1.1\r\nHost: {addr}\r\nOrigin: https://evil.example\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())).0;
+    assert!(saved.contains("403"), "{saved}");
+    assert!(!home.path().join("templates").exists());
 
     // Nothing above changed the jelly.
     let state: Value = ureq::get(&format!("{url}/api/jellies/t:c/state")).call().unwrap().into_json().unwrap();

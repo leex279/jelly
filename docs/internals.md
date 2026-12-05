@@ -275,6 +275,33 @@ serves the same stylesheet. Reading a design logs nothing and bumps no version.
 that project's design alone and says how to apply the repo's with `jelly design
 --set`, so a group made from several repos keeps the design it was given.
 
+## Templates
+
+A template is a jelly's layout saved once and made in many projects. Each version
+is a folder in the daemon's home, `templates/<name>/<n>/` (`n` from 1): `view.html`,
+`verbs.js`, `state.json` (the example state), `TEMPLATE.md`, `assets/` and
+`version.json` (`{note, by, at_ms}`). A save writes a hidden folder and renames it,
+so a version is there whole or not at all, and never changes after (`template.rs`).
+Saves take one lock, so two never get the same number; verbs that do not load are
+refused before anything is written.
+
+A copy is an ordinary jelly with `template: {name, version}` (`TemplateRef`), the
+version whose view and verbs it shows. `Store::set_template` sets or clears it with
+a `template` event and, like `keep`, no version bump and no undo step. Saving a
+version touches no copy. `POST /api/templates/{name}/upgrade` reshapes each named
+copy through `apply` with `Op::Shape`, as `jelly shape` does: its state stays, the
+shape gets an event and an undo step, and a shared copy changes on its relay. Then
+the version's assets go into the copy's folder (same names replaced, its data
+assets kept) and the link moves. One copy failing does not stop the others.
+`--to N` with an older version rolls a copy back the same way. No `op::Change` is
+new, so the relay and `tests/ops.json` do not change.
+
+A copy shows exactly the version it names, so anything else that replaces its view
+or verbs unlinks it: the shape route by hand (`jelly shape`, `jelly dev`, `jelly
+show FILE`), and an undo that takes back a view or verbs. `make --replace
+--template` links an existing jelly again; without `--state` it keeps its state.
+Removing a template is refused while a jelly is made from it.
+
 ## Shared jellies
 
 While a jelly is shared, the copy on the relay (`relay/`) is the live one.

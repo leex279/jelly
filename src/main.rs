@@ -14,6 +14,7 @@ mod server;
 mod setup;
 mod store;
 mod startup;
+mod template;
 mod trust;
 mod update;
 mod verbs;
@@ -263,13 +264,36 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
                 let n = |k: &str| j[k].as_u64().unwrap_or(0);
                 if n("open_asks") > 0 { tags.push(format!("{} waiting on the person", n("open_asks"))); }
                 if n("open_comments") > 0 { tags.push(format!("{} open comments", n("open_comments"))); }
+                if let (Some(t), Some(v)) = (j["template"]["name"].as_str(), j["template"]["version"].as_u64()) {
+                    let behind = j["template_latest"].as_u64().unwrap_or(v).saturating_sub(v);
+                    tags.push(format!("template {t} v{v}{}", if behind > 0 { format!(", {behind} behind") } else { String::new() }));
+                }
                 if j["kept"].as_bool() == Some(true) { tags.push("kept".into()); }
                 if j["archived"].as_bool() == Some(true) { tags.push("archived".into()); }
                 output(format_args!("{}  {}  ({})\n", j["name"].as_str().unwrap_or("?"), j["about"].as_str().unwrap_or(""), tags.join(", ")))?;
             }
             Ok(())
         }
-        Cmd::Make { name, from, recipe, view, verbs, state, replace, about } => {
+        Cmd::Make { name, template: Some(template), state, replace, about, .. } => {
+            sync_design(&cli.url, &project());
+            let (t, version) = match template.split_once('@') {
+                Some((t, n)) => (t.to_string(), Some(n.parse::<u64>().map_err(|_| format!("--template {template}: the version after @ is a number, as in {t}@3"))?)),
+                None => (template.clone(), None),
+            };
+            // Without --state the daemon gives the version's example, or with
+            // --replace the jelly's own state.
+            let state: Option<Value> = state.map(|p| read(&p)).transpose()?.map(|s| serde_json::from_str(&s)).transpose().map_err(|e| format!("state is not JSON: {e}"))?;
+            let body = json!({"name": name, "template": {"name": t, "version": version}, "state": state, "by": by, "replace": replace, "about": about, "project": project()});
+            let ev = send("POST", &api(""), body)?;
+            if json {
+                return print(ev);
+            }
+            let made = ev["jelly"].as_str().unwrap_or(&name).to_string();
+            report(ev)?;
+            let linked = &get(&api(&format!("/{made}")))?["template"];
+            output(format_args!("{made}: made from template {t} v{}. `jelly template {t}` lists its copies; `jelly template {t} --upgrade {made}` moves it to a newer version\n", linked["version"]))
+        }
+        Cmd::Make { name, from, recipe, view, verbs, state, replace, about, template: None } => {
             let recipe = recipe.map(|r| recipes::get(&r)).transpose()?;
             sync_design(&cli.url, &project());
             let in_from = |file: &str| from.as_ref().map(|d| d.join(file));
@@ -422,8 +446,144 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
             print(get(&api(&format!("/{}/state{p}", id(&name)?)))?)
         }
         Cmd::Shape { name, view, verbs, about } => {
+            let name = id(&name)?;
+            let layout = view.is_some() || verbs.is_some();
+            // A copy of a template is unlinked by a new view or verbs; say so.
+            let linked = if layout { get(&api(&format!("/{name}")))?["template"]["name"].as_str().map(String::from) } else { None };
             let body = json!({"view": view.map(|p| read(&p)).transpose()?, "verbs": verbs.map(|p| read(&p)).transpose()?, "about": about, "by": by});
-            report(send("POST", &api(&format!("/{}/shape", id(&name)?)), body)?)
+            report(send("POST", &api(&format!("/{name}/shape")), body)?)?;
+            if let Some(t) = linked.filter(|_| !json) {
+                let short = name.split_once(':').map_or(name.as_str(), |(_, n)| n);
+                output(format_args!("{name} is no longer linked to template {t}; `jelly make {short} --replace --template {t}` links it again, keeping its state\n"))?;
+            }
+            Ok(())
+        }
+        Cmd::Template { name: None, .. } => {
+            let list = get(&format!("{}/api/templates", cli.url))?;
+            if json {
+                return print(list);
+            }
+            let list = list.as_array().cloned().unwrap_or_default();
+            if list.is_empty() {
+                return output(format_args!("No templates. Save a jelly's layout as one: jelly pull NAME DIR, add TEMPLATE.md, then jelly template T --set DIR\n"));
+            }
+            for t in &list {
+                let latest = t["latest"].as_u64().unwrap_or(0);
+                let copies = t["copies"].as_array().cloned().unwrap_or_default();
+                let behind = copies.iter().filter(|c| c["version"].as_u64().unwrap_or(0) < latest).count();
+                let made = match copies.len() { 0 => "no copies".into(), 1 => "1 copy".into(), n => format!("{n} copies") };
+                let behind = if behind > 0 { format!(", {behind} behind") } else { String::new() };
+                output(format_args!("{}  v{latest}  {} · {made}{behind}\n", t["name"].as_str().unwrap_or("?"), t["about"].as_str().unwrap_or("")))?;
+            }
+            Ok(())
+        }
+        Cmd::Template { name: Some(t), set: Some(dir), note, .. } => {
+            use base64::Engine as _;
+            let file = |f: &str| dir.join(f);
+            let view = read(&file("view.html"))?;
+            let verbs = read(&file("verbs.js"))?;
+            let state: Value = match std::fs::read_to_string(file("state.json")) {
+                Ok(s) => serde_json::from_str(&s).map_err(|e| format!("{}: not JSON: {e}", file("state.json").display()))?,
+                Err(_) => json!({}),
+            };
+            let doc = std::fs::read_to_string(file(template::DOC)).unwrap_or_default();
+            let mut assets = serde_json::Map::new();
+            let mut paths: Vec<PathBuf> = std::fs::read_dir(file("assets")).into_iter().flatten().flatten().map(|f| f.path()).filter(|p| p.is_file()).collect();
+            paths.sort();
+            for p in paths {
+                let name = p.file_name().and_then(|n| n.to_str()).ok_or_else(|| format!("{}: not a file name", p.display()))?.to_string();
+                let bytes = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+                assets.insert(name, json!(base64::engine::general_purpose::STANDARD.encode(bytes)));
+            }
+            let body = json!({"view": view, "verbs": verbs, "state": state, "doc": doc, "assets": assets, "note": note.unwrap_or_default(), "by": by});
+            let saved = send("PUT", &format!("{}/api/templates/{}", cli.url, encode(&t)), body)?;
+            if json {
+                return print(saved);
+            }
+            let n = saved["version"].as_u64().unwrap_or(0);
+            let behind: Vec<&str> = saved["behind"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            output(format_args!("{t} v{n} saved; no copy changed.\n"))?;
+            if doc.trim().is_empty() {
+                output(format_args!("It has no {}: say there what it is for, the state it reads (which keys are each project's own) and how data comes in.\n", template::DOC))?;
+            }
+            match behind.len() {
+                0 if n == 1 => output(format_args!("Make a copy: jelly make NAME --template {t}\n")),
+                0 => Ok(()),
+                _ => output(format_args!("Behind now: {}. `jelly template {t} --upgrade COPY` moves one, `jelly template {t} --upgrade --all` every copy\n", behind.join(", "))),
+            }
+        }
+        Cmd::Template { name: Some(t), rm: true, .. } => {
+            let done = send("DELETE", &format!("{}/api/templates/{}", cli.url, encode(&t)), Value::Null)?;
+            if json { print(done) } else { output(format_args!("{t}: removed, with every version\n")) }
+        }
+        Cmd::Template { name: Some(t), out: Some(dir), to, .. } => {
+            use base64::Engine as _;
+            let at = format!("{}/api/templates/{}", cli.url, encode(&t));
+            let n = match to { Some(n) => n, None => get(&at)?["latest"].as_u64().unwrap_or(0) };
+            let v = get(&format!("{at}/{n}"))?;
+            std::fs::create_dir_all(dir.join("assets")).map_err(|e| format!("{}: {e}", dir.display()))?;
+            let write = |f: &str, text: &str| std::fs::write(dir.join(f), text).map_err(|e| format!("{}: {e}", dir.join(f).display()));
+            write("view.html", v["view"].as_str().unwrap_or(""))?;
+            write("verbs.js", v["verbs"].as_str().unwrap_or(""))?;
+            write("state.json", &serde_json::to_string_pretty(&v["state"]).unwrap_or_default())?;
+            write(template::DOC, v["doc"].as_str().unwrap_or(""))?;
+            let assets = v["assets"].as_object().cloned().unwrap_or_default();
+            for (file, b64) in &assets {
+                store::valid_file(file).map_err(|e| format!("cannot store asset {file} here: {e}"))?;
+                let bytes = base64::engine::general_purpose::STANDARD.decode(b64.as_str().unwrap_or("")).map_err(|e| format!("asset {file}: {e}"))?;
+                std::fs::write(dir.join("assets").join(file), bytes).map_err(|e| format!("{file}: {e}"))?;
+            }
+            output(format_args!("{}/  view.html  verbs.js  state.json  {}  assets/ ({})  (template {t} v{n})\nEdit, then: jelly template {t} --set {} --note \"what changed\"; or make an unlinked jelly: jelly make NAME --from {}\n",
+                dir.display(), template::DOC, assets.len(), dir.display(), dir.display()))
+        }
+        Cmd::Template { name: Some(t), upgrade, all, to, .. } if all || !upgrade.is_empty() => {
+            let copies = if all { json!("all") } else { json!(upgrade.iter().map(|c| id(c)).collect::<Result<Vec<_>, _>>()?) };
+            let done = send("POST", &format!("{}/api/templates/{}/upgrade", cli.url, encode(&t)), json!({"copies": copies, "to": to, "by": by}))?;
+            if json {
+                return print(done);
+            }
+            let list = done["copies"].as_array().cloned().unwrap_or_default();
+            if list.is_empty() {
+                return output(format_args!("{t} has no copies to upgrade\n"));
+            }
+            let mut failed = 0;
+            for c in &list {
+                let jelly = c["jelly"].as_str().unwrap_or("?");
+                if let Some(e) = c["error"].as_str() {
+                    failed += 1;
+                    output(format_args!("{jelly}: not moved: {e}\n"))?;
+                } else if c["unchanged"] == true {
+                    output(format_args!("{jelly}: already at v{}\n", c["to"]))?;
+                } else {
+                    output(format_args!("{jelly}: template {t} v{} → v{} (jelly v{}), state kept; check it: jelly look {jelly}\n", c["from"], c["to"], c["version"]))?;
+                }
+            }
+            if failed > 0 { Err(format!("{failed} of {} copies not moved", list.len()).into()) } else { Ok(()) }
+        }
+        Cmd::Template { name: Some(t), to: Some(_), .. } => Err(format!("--to goes with --upgrade or --out: jelly template {t} --upgrade COPY --to N").into()),
+        Cmd::Template { name: Some(t), .. } => {
+            let info = get(&format!("{}/api/templates/{}", cli.url, encode(&t)))?;
+            if json {
+                return print(info);
+            }
+            let latest = info["latest"].as_u64().unwrap_or(0);
+            let doc = info["doc"].as_str().unwrap_or("").trim_end();
+            output(format_args!("{}\n\n", if doc.is_empty() { "(no TEMPLATE.md)" } else { doc }))?;
+            output(format_args!("Versions:\n"))?;
+            for v in info["versions"].as_array().into_iter().flatten() {
+                let note = v["note"].as_str().filter(|n| !n.is_empty()).map(|n| format!(" · {n}")).unwrap_or_default();
+                output(format_args!("  v{}  {} by {}{note}\n", v["version"], server::ago(v["at_ms"].as_u64().unwrap_or(0)), v["by"].as_str().unwrap_or("?")))?;
+            }
+            let copies = info["copies"].as_array().cloned().unwrap_or_default();
+            if copies.is_empty() {
+                return output(format_args!("No copies. Make one: jelly make NAME --template {t}\n"));
+            }
+            let line: Vec<String> = copies.iter().map(|c| {
+                let v = c["version"].as_u64().unwrap_or(0);
+                let behind = latest.saturating_sub(v);
+                format!("{} v{v}{}", c["jelly"].as_str().unwrap_or("?"), if behind > 0 { format!(", {behind} behind") } else { String::new() })
+            }).collect();
+            output(format_args!("Copies: {}\n", line.join(" · ")))
         }
         Cmd::Undo { name } => report(send("POST", &api(&format!("/{}/undo", id(&name)?)), json!({"by": by}))?),
         Cmd::Keep { name } => report(send("POST", &api(&format!("/{}/keep", id(&name)?)), json!({"by": by, "kept": true}))?),
