@@ -257,9 +257,14 @@ async fn publish(app: &Shared, relay: &Relay, name: &str) -> Result<Arc<Live>, A
             "version": j.version, "view_rev": j.view_rev, "comments": j.comments, "asks": j.asks, "unsent": j.unsent});
         let dir = store.asset_dir(name);
         let files = store.try_assets(name).map_err(|e| ApiError::Internal(format!("could not read assets of {name}: {e}")))?;
-        let assets: Vec<(String, Vec<u8>)> = files.into_iter()
+        let mut assets: Vec<(String, Vec<u8>)> = files.into_iter()
             .map(|f| std::fs::read(dir.join(&f)).map(|b| (f, b)))
             .collect::<std::io::Result<_>>().map_err(|e| ApiError::Internal(format!("could not read assets of {name}: {e}")))?;
+        // The project's design as it is now goes along as the file the view
+        // links; a later change to the design reaches the share when it is shared again.
+        if let Some(css) = store.design_asset(name) {
+            assets.push((crate::design::ASSET.into(), css.into_bytes()));
+        }
         (doc, assets)
     };
     let (r, share) = (relay.clone(), record.share.clone());
@@ -445,7 +450,10 @@ async fn connect(app: &Shared, live: &Live) -> Result<(), Fail> {
 mod tests {
     use super::*;
     use axum::extract::ws::{Message as WsMessage, WebSocketUpgrade};
+    use axum::extract::Path;
+    use axum::http::StatusCode;
     use axum::routing::{get, post};
+    use axum::body::Bytes;
     use std::sync::atomic::{AtomicBool, Ordering};
     use tokio::sync::mpsc;
 
@@ -525,6 +533,34 @@ mod tests {
         let app: Shared = Arc::new(App { store: Mutex::new(crate::store::Store::open(dir).unwrap()), events, screens: Default::default(), trials: Default::default(), probes: Default::default(), shares: Default::default(), sharing: Default::default(), open: Default::default(), feeds: Default::default(), update: Default::default(), verbs: Default::default() });
         app.store.lock().unwrap().make("j", "".into(), "const verbs = { pos() {} };".into(), json!({}), "agent", false, "", "t").unwrap();
         app
+    }
+
+    /// A shared jelly takes its project's design along as `assets/design.css`,
+    /// which the relay serves beside the view as it serves any asset.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn sharing_puts_the_projects_design_on_the_relay_as_an_asset() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = app(dir.path());
+        std::fs::create_dir_all(dir.path().join("projects/t")).unwrap();
+        std::fs::write(dir.path().join("projects/t/DESIGN.md"), "---\ncolors:\n  primary: \"#B8422E\"\n---\n").unwrap();
+        let put: Arc<Mutex<Vec<(String, String)>>> = Default::default();
+        let seen = put.clone();
+        let fake = axum::Router::new()
+            // Each route reads the body, as the real relay does; left unread,
+            // axum closes the connection and ureq may fail to read the answer.
+            .route("/api/live/{share}", axum::routing::put(|_doc: Json<Value>| async { StatusCode::NO_CONTENT }))
+            .route("/api/live/{share}/assets/{file}", axum::routing::put(move |Path((_, file)): Path<(String, String)>, body: Bytes| async move {
+                seen.lock().unwrap().push((file, String::from_utf8_lossy(&body).into_owned()));
+                StatusCode::NO_CONTENT
+            }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, fake).await.unwrap() });
+        let relay = relay::Home(dir.path().into());
+        relay.set_relay(&url).unwrap();
+        let live = publish(&app, &relay.relay().unwrap(), "t:j").await.map_err(|e| format!("{e:?}")).unwrap();
+        if let Some(task) = live.task.lock().unwrap().take() { task.abort(); }
+        assert_eq!(*put.lock().unwrap(), [("design.css".to_string(), ":root {\n  --color-primary: #B8422E;\n}\n".to_string())]);
     }
 
     /// What a fake relay holds of the share `SHARE`, as `relay/src/index.ts` keeps it.

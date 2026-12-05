@@ -7,18 +7,22 @@ use super::*;
 pub(super) async fn share(State(app): State<Shared>, Path(name): Path<String>) -> Result<Html<String>, ApiError> {
     use base64::Engine as _;
     use lol_html::html_content::UserData as _;
-    let (j, dir, files) = {
+    let (j, dir, files, design) = {
         let store = app.store.lock().expect("store lock");
         let j = store.get(&name)?.clone();
         (j, store.asset_dir(&name), store.try_assets(&name)
-            .map_err(|e| ApiError::Internal(format!("could not share assets for {name}: {e}")))?)
+            .map_err(|e| ApiError::Internal(format!("could not share assets for {name}: {e}")))?, store.design_asset(&name))
     };
+    let data_uri = |file: &str, bytes: &[u8]| format!("data:{};base64,{}", content_type(file), base64::engine::general_purpose::STANDARD.encode(bytes));
     let mut assets = Vec::new();
     for file in files {
         let bytes = std::fs::read(dir.join(&file))
             .map_err(|e| Error::Invalid(format!("could not share asset {file}: {e}")))?;
-        let uri = format!("data:{};base64,{}", content_type(&file), base64::engine::general_purpose::STANDARD.encode(bytes));
-        assets.push((file, uri));
+        assets.push((file.clone(), data_uri(&file, &bytes)));
+    }
+    // The project's design goes along as the file the view links.
+    if let Some(css) = design {
+        assets.push((crate::design::ASSET.into(), data_uri(crate::design::ASSET, css.as_bytes())));
     }
     let mut marker_bytes = [0; 16];
     getrandom::fill(&mut marker_bytes).map_err(|e| ApiError::Internal(format!("could not prepare shared roots: {e}")))?;
@@ -152,6 +156,23 @@ mod share_tests {
         assert_eq!(assets["dot.png.extra"], "data:application/octet-stream;base64,bG9uZw==");
         assert_eq!(assets["unused.txt"], "data:text/plain; charset=utf-8;base64,dW51c2Vk");
         assert!(html.contains("<img src='assets/dot.png.extra'><img src='assets/dot.png'>"));
+    }
+
+    #[tokio::test]
+    async fn share_carries_the_projects_design_as_assets_design_css() {
+        let (dir, app) = fixture("<head><link rel='stylesheet' href='assets/design.css'></head><p>Designed</p>");
+        std::fs::create_dir_all(dir.path().join("projects/test")).unwrap();
+        std::fs::write(dir.path().join("projects/test/DESIGN.md"), "---\ncolors:\n  primary: \"#B8422E\"\n---\n").unwrap();
+        let assets = |html: &str| -> std::collections::HashMap<String, String> {
+            serde_json::from_value::<Vec<(String, String)>>(boot(html)["assets"].clone()).unwrap().into_iter().collect()
+        };
+        let css = base64::engine::general_purpose::STANDARD.encode(":root {\n  --color-primary: #B8422E;\n}\n");
+        assert_eq!(assets(&exported(app.clone()).await)["design.css"], format!("data:text/css;base64,{css}"));
+        // A jelly's own design.css wins over the project's.
+        app.store.lock().unwrap().put_asset("test:share", "design.css", b"mine", "agent").unwrap();
+        let own = assets(&exported(app).await);
+        assert_eq!(own.len(), 1);
+        assert_eq!(own["design.css"], "data:text/css;base64,bWluZQ==");
     }
 
     #[tokio::test]

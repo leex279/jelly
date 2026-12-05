@@ -259,6 +259,22 @@ the text of `jelly.css` (`window.jelly.css`) in its own style element. The
 runtime forces `jy-dark` or `jy-light` on its own parts from the view's
 background, so they match the page they sit on.
 
+## Project designs
+
+A project's design is `projects/<project>/DESIGN.md` in the home: tokens in YAML
+front matter (`design.rs` flattens them into CSS variables). A jelly reaches its
+project's design as `assets/design.css`: the asset route answers that name with
+the tokens when the jelly has no file of its own by it (`Store::design_asset`),
+so a jelly's own `design.css` wins. Exports inline it and a share puts it on the
+relay as an asset, as the design was at that moment; `jelly pull` and the asset
+list leave it out, because it is not the jelly's file. `/p/<project>/design.css`
+serves the same stylesheet. Reading a design logs nothing and bumps no version.
+
+`jelly make` from a git repo with a DESIGN.md gives it to the repo's own project
+(the repo folder's name). Made into any other project (`--project`), it leaves
+that project's design alone and says how to apply the repo's with `jelly design
+--set`, so a group made from several repos keeps the design it was given.
+
 ## Shared jellies
 
 While a jelly is shared, the copy on the relay (`relay/`) is the live one.

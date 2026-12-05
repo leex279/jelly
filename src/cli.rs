@@ -323,8 +323,9 @@ pub enum Cmd {
         name: String,
         dir: Option<PathBuf>,
     },
-    /// Print this project's DESIGN.md, or set it with --set FILE. Views can use
-    /// its tokens as CSS variables: <link rel="stylesheet" href="/p/PROJECT/design.css">.
+    /// Print this project's DESIGN.md, or set it with --set FILE. Views in the
+    /// project use its tokens as CSS variables: <link rel="stylesheet" href="assets/design.css">.
+    /// `jelly make` from a repo gives the repo's DESIGN.md to the repo's own project only.
     Design {
         #[arg(long)]
         set: Option<PathBuf>,

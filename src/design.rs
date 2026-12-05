@@ -2,6 +2,14 @@
 //! tokens in YAML front matter, with the reasoning in markdown below. jelly
 //! turns the tokens into CSS variables any view in the project can use.
 
+/// The name a jelly reaches its project's design by: `assets/design.css`.
+pub const ASSET: &str = "design.css";
+
+/// The tokens as a stylesheet a view can link.
+pub fn stylesheet(md: &str) -> String {
+    format!(":root {{\n{}}}\n", css_vars(md))
+}
+
 /// Flattens the front matter's nested keys into `--a-b-c: value;` lines.
 /// Handles the token subset of YAML: nested maps by indentation and scalar
 /// values. Lists and anything fancier are skipped.

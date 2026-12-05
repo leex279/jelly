@@ -823,7 +823,7 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
             match set {
                 Some(f) => {
                     ureq::put(&url).send_string(&read(&f)?).map_err(describe)?;
-                    output(format_args!("{p}: DESIGN.md set. Views use it with <link rel=\"stylesheet\" href=\"/p/{p}/design.css\">\n"))?;
+                    output(format_args!("{p}: DESIGN.md set. Views in {p} use its tokens with <link rel=\"stylesheet\" href=\"assets/design.css\">\n"))?;
                     Ok(())
                 }
                 None => { output(format_args!("{}", ureq::get(&url).call().map_err(describe)?.into_string().map_err(|e| e.to_string())?))?; Ok(()) }
@@ -1048,14 +1048,30 @@ fn open_browser(url: &str) -> Result<(), String> {
     if status.success() { Ok(()) } else { Err(format!("{opener}: {status}")) }
 }
 
-/// If the repo has a DESIGN.md, give it to the project so views can use it.
+/// If the repo has a DESIGN.md, give it to the repo's own project so views can
+/// use it. A jelly made into another project (`--project`) leaves that
+/// project's design alone: the design a group has is the one it was given.
 fn sync_design(url: &str, project: &str) {
+    let Some(top) = repo_root() else { return };
+    let path = top.join("DESIGN.md");
+    let Ok(md) = std::fs::read_to_string(&path) else { return };
     if project.is_empty() { return; }
-    let Ok(out) = std::process::Command::new("git").args(["rev-parse", "--show-toplevel"]).output() else { return };
-    let top = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    if let Ok(md) = std::fs::read_to_string(Path::new(&top).join("DESIGN.md")) {
-        let _ = ureq::put(&format!("{url}/api/projects/{}/design", encode(project))).send_string(&md);
+    let design = format!("{url}/api/projects/{}/design", encode(project));
+    if detect_project(top.file_name().and_then(|n| n.to_str()).map(String::from)) == project {
+        let _ = ureq::put(&design).send_string(&md);
+        return;
     }
+    let theirs = ureq::get(&design).call().ok().and_then(|r| r.into_string().ok());
+    if theirs.as_deref() != Some(md.as_str()) {
+        eprintln!("jelly: the repo's DESIGN.md is not applied to project {project}; `jelly --project {project} design --set {}` applies it", path.display());
+    }
+}
+
+/// The top folder of the git repo this runs in, if any.
+fn repo_root() -> Option<PathBuf> {
+    let out = std::process::Command::new("git").args(["rev-parse", "--show-toplevel"]).output().ok()?;
+    let top = String::from_utf8(out.stdout).ok()?;
+    out.status.success().then(|| PathBuf::from(top.trim()))
 }
 
 fn select_inbox_reader(
@@ -1209,11 +1225,7 @@ fn inbox_lines(items: &[store::InboxItem]) -> Vec<String> {
 /// The project from `--project`, else the git repo's folder name, made into a
 /// valid name ("Archon" -> "archon"). Empty when neither applies.
 fn detect_project(given: Option<String>) -> String {
-    let raw = given.or_else(|| {
-        let out = std::process::Command::new("git").args(["rev-parse", "--show-toplevel"]).output().ok()?;
-        let top = String::from_utf8(out.stdout).ok()?;
-        out.status.success().then(|| Path::new(top.trim()).file_name()?.to_str().map(String::from)).flatten()
-    });
+    let raw = given.or_else(|| repo_root()?.file_name()?.to_str().map(String::from));
     let name: String = raw.unwrap_or_default().to_lowercase().chars()
         .map(|c| if c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_' { c } else { '-' }).collect();
     name.trim_matches('-').chars().take(64).collect()
