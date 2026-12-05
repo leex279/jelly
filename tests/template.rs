@@ -122,20 +122,24 @@ fn a_template_says_how_to_set_up_a_copys_data_without_giving_it_the_files() {
     std::fs::write(v1.join("SETUP.md"), "# Setup\n\nRun `setup/feed.sh` every 5 minutes with JELLY=project:run.\n").unwrap();
     std::fs::create_dir_all(v1.join("setup")).unwrap();
     std::fs::write(v1.join("setup/feed.sh"), "#!/bin/sh\njelly set \"$JELLY\" --at /items '[]'\n").unwrap();
+    std::fs::create_dir_all(v1.join("setup/archon")).unwrap();
+    std::fs::write(v1.join("setup/archon/x.yaml"), "name: x
+steps: [a, b]
+").unwrap();
     ok(daemon.jelly().args(["template", "t", "--set"]).arg(&v1));
 
     let shown = ok(daemon.jelly().args(["template", "t"]));
-    assert!(shown.contains("Setup: v1 says how to feed a copy its data in SETUP.md and setup/ (1 files)"), "{shown}");
+    assert!(shown.contains("Setup: v1 says how to feed a copy its data in SETUP.md and setup/ (2 files)"), "{shown}");
     let made = ok(daemon.jelly().args(["--project", "p", "make", "run", "--template", "t"]));
-    assert!(made.contains("t says how to feed p:run its data: `jelly template t --out DIR --to 1` writes SETUP.md and setup/ (1 files)"), "{made}");
+    assert!(made.contains("t says how to feed p:run its data: `jelly template t --out DIR --to 1` writes SETUP.md and setup/ (2 files)"), "{made}");
     // The copy gets the template's assets, never its setup files.
     assert_eq!(asset(&daemon, "p:run", "logo.svg"), "12");
     assert!(ureq::get(&format!("{}/j/p:run/assets/feed.sh", daemon.url)).call().is_err());
 
     let out = dir.path().join("out");
     let said = ok(daemon.jelly().args(["template", "t", "--out"]).arg(&out));
-    assert!(said.contains("SETUP.md  setup/ (1)") && said.contains("follow"), "{said}");
-    for f in ["SETUP.md", "setup/feed.sh"] {
+    assert!(said.contains("SETUP.md  setup/ (2)") && said.contains("follow"), "{said}");
+    for f in ["SETUP.md", "setup/feed.sh", "setup/archon/x.yaml"] {
         assert_eq!(std::fs::read(out.join(f)).unwrap(), std::fs::read(v1.join(f)).unwrap(), "{f}");
     }
 

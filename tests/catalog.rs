@@ -60,6 +60,7 @@ fn catalog(dir: &Path, view: &str, design: &str) -> String {
     template(dir, "t", view, "");
     write(dir, "templates/t/SETUP.md", "# Setup\n\nRun setup/feed.sh every 5 minutes.\n");
     write(dir, "templates/t/setup/feed.sh", "#!/bin/sh\necho {}\n");
+    write(dir, "templates/t/setup/archon/x.yaml", "name: x\n");
     template(dir, "future", "<p>future</p>", r#", "compatibility": {"jelly": ">=99"}"#);
     write(dir, "designs/brand/jelly-item.json", &item("design", "brand", ""));
     write(dir, "designs/brand/DESIGN.md", design);
@@ -120,7 +121,7 @@ fn a_catalog_is_added_pinned_listed_and_installed_with_receipts() {
     assert_eq!(info["versions"][0]["note"], format!("from lab @{short}"));
     let v1 = json(&daemon, "/api/templates/t/1");
     assert_eq!(v1["view"], "<h1>one</h1>");
-    assert!(v1["setup"].as_str().unwrap().contains("setup/feed.sh") && v1["setup_files"]["feed.sh"].is_string() && v1["assets"]["logo.svg"].is_string());
+    assert!(v1["setup"].as_str().unwrap().contains("setup/feed.sh") && v1["setup_files"]["feed.sh"].is_string() && v1["setup_files"]["archon/x.yaml"].is_string() && v1["assets"]["logo.svg"].is_string());
     let receipt: Value = serde_json::from_str(&std::fs::read_to_string(home.path().join("catalogs/installed/template/t.json")).unwrap()).unwrap();
     assert_eq!((receipt["catalog"].as_str(), receipt["commit"].as_str(), receipt["installed"]["version"].as_u64(), receipt["item"]["kind"].as_str()), (Some("lab"), Some(sha.as_str()), Some(1), Some("template")));
     let again = ok(c(&daemon).args(["catalog", "--install", "t"]));
