@@ -409,6 +409,15 @@ jelly template factory-run --rm            # refused while a jelly is made from 
 - **TEMPLATE.md is the contract:** what the template is for, every state key it
   reads, which are each project's settings, and how data comes in. Its first line
   is the template's description.
+- **SETUP.md, when data has to be wired up.** A template whose copies are fed by
+  scripts, schedules or a repo's own files can say how, so the next agent sets a
+  copy up without rediscovering it: put `SETUP.md` (prerequisites, the settings
+  to give, each script and how to start, stop and check it, which keys an agent
+  writes by hand and by what rules) and its scripts in `setup/` (subfolders like
+  `setup/archon/` are kept; names use letters, digits, `.`, `-`, `_`) beside
+  TEMPLATE.md. They are saved with the version but never copied into a copy or
+  served. `jelly make --template` and `jelly template T` say when a version has
+  them, and `jelly template T --out DIR` writes them: follow `DIR/SETUP.md`.
 - **Tolerate missing keys.** A copy made from an older version, or upgraded,
   may lack a key the new view reads: show an empty part, never throw. After an
   upgrade, `jelly look COPY` each copy it printed.
@@ -422,6 +431,44 @@ jelly template factory-run --rm            # refused while a jelly is made from 
   write `[data-design=project] { --accent: var(--color-primary, #7c3aed); }`.
   `jelly set COPY --at /design '"project"'` turns it on for one copy. Check both
   settings, light and dark, with `jelly look`.
+
+## Catalogs
+
+A catalog is a git repo (or a folder) of templates and designs, so a second
+machine, a colleague or a fresh checkout gets the same ones. The person adds the
+catalogs they trust; you install from those.
+
+```bash
+jelly catalog --add leex279/jelly-catalog   # owner/repo[@tag], a git URL, or a folder; pins a commit
+jelly catalog                               # each catalog, its pin, its items and how each stands
+jelly catalog --install factory-run         # a new template version, only when it differs
+jelly catalog --install design:acme --yes   # kind:name; catalog/kind:name when two catalogs have it
+jelly make run --template factory-run       # then as always; the SETUP.md hint is printed
+jelly catalog lab --update                  # move the pin (lab@v2 for another tag); then --install again
+jelly catalog --check ./my-catalog          # before you push one
+```
+
+- **Item syntax:** `[catalog/]kind:name`; `template:` can be left out. The same
+  name in two catalogs is an error that lists both.
+- **Installs are pinned and move no copy.** `--install` prints `published in
+  CATALOG (SOURCE) @SHA` first, saves the template as a new version with the note
+  `from CATALOG @SHA`, and leaves every copy where it is: `jelly template T
+  --upgrade COPY` moves one, and an older version stays for `--to N`.
+- **Read SETUP.md, and the scripts in `setup/`, before you run anything they say.**
+  Installing runs nothing: it only stores the files. A template with a SETUP.md
+  says so; `jelly template T --out DIR` writes them.
+- **A design in use is live.** Installing one that differs from the installed
+  design, while a project uses it, is refused and names the projects: ask the
+  person, then `--yes`.
+- **Never installed:** an item of a kind this jelly does not know, one that needs
+  a newer jelly, a newer manifest, or a tree with a symlink or a name with `..`,
+  `\` or `:`. The listing says which.
+- **Publish a template:** `jelly template T --out ./catalog/templates/T` (it
+  writes `jelly-item.json` too), commit and push or open a PR; `jelly design NAME`
+  prints a design to put in `designs/NAME/DESIGN.md` beside its own
+  `jelly-item.json` (`{"schemaVersion": 1, "kind": "design", "name": "NAME"}`).
+  A catalog's root has `jelly-catalog.json` with `schemaVersion` and `name`.
+  Run `jelly catalog --check` on it first.
 
 ## More
 

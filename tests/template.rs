@@ -114,6 +114,44 @@ fn one_template_many_copies_each_pinned_until_upgraded() {
 }
 
 #[test]
+fn a_template_says_how_to_set_up_a_copys_data_without_giving_it_the_files() {
+    let daemon = Daemon::start();
+    let dir = tempfile::tempdir().unwrap();
+    let v1 = dir.path().join("v1");
+    folder(&v1, "<h1>one</h1>", "const verbs = {};");
+    std::fs::write(v1.join("SETUP.md"), "# Setup\n\nRun `setup/feed.sh` every 5 minutes with JELLY=project:run.\n").unwrap();
+    std::fs::create_dir_all(v1.join("setup")).unwrap();
+    std::fs::write(v1.join("setup/feed.sh"), "#!/bin/sh\njelly set \"$JELLY\" --at /items '[]'\n").unwrap();
+    std::fs::create_dir_all(v1.join("setup/archon")).unwrap();
+    std::fs::write(v1.join("setup/archon/x.yaml"), "name: x
+steps: [a, b]
+").unwrap();
+    ok(daemon.jelly().args(["template", "t", "--set"]).arg(&v1));
+
+    let shown = ok(daemon.jelly().args(["template", "t"]));
+    assert!(shown.contains("Setup: v1 says how to feed a copy its data in SETUP.md and setup/ (2 files)"), "{shown}");
+    let made = ok(daemon.jelly().args(["--project", "p", "make", "run", "--template", "t"]));
+    assert!(made.contains("t says how to feed p:run its data: `jelly template t --out DIR --to 1` writes SETUP.md and setup/ (2 files)"), "{made}");
+    // The copy gets the template's assets, never its setup files.
+    assert_eq!(asset(&daemon, "p:run", "logo.svg"), "12");
+    assert!(ureq::get(&format!("{}/j/p:run/assets/feed.sh", daemon.url)).call().is_err());
+
+    let out = dir.path().join("out");
+    let said = ok(daemon.jelly().args(["template", "t", "--out"]).arg(&out));
+    assert!(said.contains("SETUP.md  setup/ (2)") && said.contains("follow"), "{said}");
+    for f in ["SETUP.md", "setup/feed.sh", "setup/archon/x.yaml"] {
+        assert_eq!(std::fs::read(out.join(f)).unwrap(), std::fs::read(v1.join(f)).unwrap(), "{f}");
+    }
+
+    // A version without them says nothing about setup.
+    let v2 = dir.path().join("v2");
+    folder(&v2, "<h1>two</h1>", "const verbs = {};");
+    ok(daemon.jelly().args(["template", "t", "--set"]).arg(&v2));
+    assert!(!ok(daemon.jelly().args(["template", "t"])).contains("Setup:"));
+    assert!(!ok(daemon.jelly().args(["--project", "q", "make", "run", "--template", "t"])).contains("says how to feed"));
+}
+
+#[test]
 fn verbs_that_do_not_load_are_refused_at_save() {
     let daemon = Daemon::start();
     let dir = tempfile::tempdir().unwrap();
@@ -139,4 +177,35 @@ fn an_upgrade_is_one_undoable_shape_and_undo_unlinks() {
     let j = jelly_of(&daemon, "p:c");
     assert_eq!(j["view"], "<h1>one</h1>");
     assert_eq!(j["template"], Value::Null, "the view taken back is not the version it named");
+}
+
+#[test]
+fn linking_a_jelly_in_place_keeps_its_history_about_and_assets() {
+    let daemon = Daemon::start();
+    let dir = tempfile::tempdir().unwrap();
+    let (mine, v1) = (dir.path().join("mine"), dir.path().join("v1"));
+    folder(&mine, "<h1>mine</h1>", "const verbs = { add(s, a) { s.items.push(a); } };");
+    folder(&v1, "<h1>one</h1>", "const verbs = { add(s, a) { s.items.push(a); } };");
+    ok(daemon.jelly().args(["--project", "rh", "make", "run", "--from"]).arg(&mine).args(["--about", "Our own report"]));
+    ok(daemon.jelly().args(["do", "rh:run", "add", "1"]));
+    std::fs::write(dir.path().join("data.json"), "{}").unwrap();
+    ok(daemon.jelly().args(["asset", "rh:run"]).arg(dir.path().join("data.json")));
+    let before = jelly_of(&daemon, "rh:run");
+    ok(daemon.jelly().args(["template", "t", "--set"]).arg(&v1));
+
+    ok(daemon.jelly().args(["--project", "rh", "make", "run", "--replace", "--template", "t"]));
+    let after = jelly_of(&daemon, "rh:run");
+    assert_eq!(after["template"], json!({"name": "t", "version": 1}));
+    assert_eq!(after["view"], "<h1>one</h1>");
+    assert_eq!(after["state"], before["state"], "state kept");
+    assert_eq!(after["about"], "Our own report", "its about, not the template's");
+    assert_eq!(after["version"].as_u64().unwrap(), before["version"].as_u64().unwrap() + 1, "one shape, not a new jelly at v1");
+    assert_eq!(asset(&daemon, "rh:run", "data.json"), "{}");
+    ok(daemon.jelly().args(["undo", "rh:run"]));
+    assert_eq!(jelly_of(&daemon, "rh:run")["view"], "<h1>mine</h1>", "undoable like any shape");
+
+    // --state replaces the state as well.
+    std::fs::write(dir.path().join("s.json"), r#"{"repo": "a/b", "items": []}"#).unwrap();
+    ok(daemon.jelly().args(["--project", "rh", "make", "run", "--replace", "--template", "t", "--state"]).arg(dir.path().join("s.json")));
+    assert_eq!(jelly_of(&daemon, "rh:run")["state"], json!({"repo": "a/b", "items": []}));
 }

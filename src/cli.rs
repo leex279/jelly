@@ -138,7 +138,8 @@ pub enum Cmd {
         name: Option<String>,
         /// Save a new version from a folder with view.html, verbs.js, state.json
         /// (the example state), TEMPLATE.md and assets/, such as `jelly pull`
-        /// writes. No copy changes.
+        /// writes, and optionally SETUP.md with setup/ (subfolders too): how an agent sets
+        /// up what feeds a copy, and the scripts for it. No copy changes.
         #[arg(long, requires = "name", conflicts_with_all = ["upgrade", "all", "out", "rm"])]
         set: Option<PathBuf>,
         /// What changed in this version, with --set.
@@ -154,7 +155,7 @@ pub enum Cmd {
         /// The version for --upgrade (an older one rolls back) or --out.
         #[arg(long)]
         to: Option<u64>,
-        /// Write a version's files into this folder.
+        /// Write a version's files into this folder, SETUP.md and setup/ (with its subfolders) included.
         #[arg(long, requires = "name", conflicts_with = "rm")]
         out: Option<PathBuf>,
         /// Remove the template and all its versions; refused while a jelly is made from it.
@@ -400,6 +401,41 @@ pub enum Cmd {
         /// Every named design and the projects that use it.
         #[arg(long, conflicts_with = "name")]
         list: bool,
+    },
+    /// Catalogs: git repos (or folders) of templates and designs to install on any
+    /// machine. `jelly catalog --add owner/repo` pins a commit and lists what is in
+    /// it; `--install ITEM` puts an item in as the daemon's own template or design,
+    /// and `jelly make NAME --template ITEM` uses it. ITEM is `[catalog/]kind:name`,
+    /// and `template:` can be left out. Nothing a catalog holds runs when it is
+    /// installed. Without options, list every catalog and how its items stand.
+    Catalog {
+        /// A catalog to list, update (NAME@TAG for another tag) or remove.
+        name: Option<String>,
+        /// Add a catalog: owner/repo (GitHub), a git URL, or a folder, each optionally
+        /// with @TAG. A folder is used where it is.
+        #[arg(long, value_name = "SOURCE", conflicts_with_all = ["update", "rm", "install", "check"])]
+        add: Option<String>,
+        /// Move the catalog (or every catalog) to its newest commit. Installed things
+        /// stay as they are until `--install` brings in what changed.
+        #[arg(long, conflicts_with_all = ["rm", "install", "check"])]
+        update: bool,
+        /// Remove the catalog; refused while something installed came from it.
+        #[arg(long, requires = "name", conflicts_with_all = ["install", "check"])]
+        rm: bool,
+        /// Install these items. A new template version is saved only when the
+        /// catalog's differs; no copy changes until `jelly template T --upgrade`.
+        #[arg(long, num_args = 1.., value_name = "ITEM", conflicts_with = "check")]
+        install: Vec<String>,
+        /// Check a catalog folder before you push it: manifests, kinds, files, verbs.
+        #[arg(long, value_name = "DIR")]
+        check: Option<PathBuf>,
+        /// Install what needs it: a design that is in use and differs, or a kind that
+        /// sets up something that runs.
+        #[arg(long)]
+        yes: bool,
+        /// With --rm: remove the catalog although something installed came from it.
+        #[arg(long, requires = "rm")]
+        force: bool,
     },
     /// Take back an ask that no longer applies.
     Unask { name: String, id: String },
