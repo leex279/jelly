@@ -23,6 +23,10 @@ pub(super) struct Screen {
     pub(super) dialogs: Vec<String>,
     #[serde(default)]
     pub(super) page_height: u32,
+    /// How much there is to read and to look at: `{first: {words, pictures}, page: {words, pictures}, smallest: {px, at}}`.
+    /// Only `jelly look`'s own renders measure it.
+    #[serde(default)]
+    pub(super) reads: Option<Value>,
     /// Every open ask and how the page shows it.
     #[serde(default)]
     pub(super) asks: Vec<AskShown>,
@@ -130,13 +134,13 @@ pub(super) fn render_failed(unchecked: &str, why: &str, command: &str) -> String
 /// With `trial`, the page runs that `jelly try`'s steps. With `dark`, the page
 /// prefers the dark color scheme; otherwise light, whatever the machine uses.
 #[allow(clippy::too_many_arguments)]
-pub(super) async fn render(port: u16, name: &str, trial: Option<&str>, width: u32, height: u32, png: Option<&std::path::Path>, dark: bool, limit: std::time::Duration) -> Result<(), String> {
+pub(super) async fn render(port: u16, name: &str, trial: Option<&str>, width: u32, height: u32, png: Option<Shot<'_>>, dark: bool, limit: std::time::Duration) -> Result<(), String> {
     let bin = chrome().ok_or("no Chrome, Chromium, Edge or Brave found; set JELLY_CHROME to a browser binary")?;
     run_browser(&bin, port, name, trial, width, height, png, dark, limit).await
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) async fn run_browser(bin: &str, port: u16, name: &str, trial: Option<&str>, width: u32, height: u32, png: Option<&std::path::Path>, dark: bool, limit: std::time::Duration) -> Result<(), String> {
+pub(super) async fn run_browser(bin: &str, port: u16, name: &str, trial: Option<&str>, width: u32, height: u32, png: Option<Shot<'_>>, dark: bool, limit: std::time::Duration) -> Result<(), String> {
     // Trial tokens are URL-safe base64, so they go into the URL as they are.
     // `&dark` tells the runtime its snapshot is the dark one.
     let trial = format!("{}{}", trial.map(|t| format!("&try={t}")).unwrap_or_default(), if dark { "&dark=1" } else { "" });
@@ -178,7 +182,27 @@ pub(super) async fn browser_slot() -> Result<std::fs::File, String> {
     }
 }
 
-pub(super) async fn run_browser_at(bin: &str, url: &str, width: u32, height: u32, png: Option<&std::path::Path>, dark: bool, limit: std::time::Duration) -> Result<(), String> {
+pub(super) async fn run_browser_at(bin: &str, url: &str, width: u32, height: u32, png: Option<Shot<'_>>, dark: bool, limit: std::time::Duration) -> Result<(), String> {
+    browse(bin, url, width, height, png, dark, limit, None).await.map(|_| ())
+}
+
+/// The script `jelly capture` runs in a loaded page: it answers with the page as one HTML file that runs nothing.
+const CAPTURE: &str = include_str!("../../assets/capture.js");
+
+/// `jelly capture`: loads `url` as a person's browser would, writes a screenshot
+/// of the whole page to `png` and answers with the page as one HTML file.
+pub(crate) async fn capture(url: &str, width: u32, png: &std::path::Path) -> Result<String, String> {
+    let bin = chrome().ok_or("no Chrome, Chromium, Edge or Brave found; set JELLY_CHROME to a browser binary")?;
+    // The root element is the whole page, however tall.
+    let shot = Shot { path: png, at: Some("html") };
+    browse(&bin, url, width, 900, Some(shot), false, RENDER_LIMIT, Some(CAPTURE)).await?
+        .ok_or_else(|| "the browser gave no page back".to_string())
+}
+
+/// Runs headless Chrome on `url`. With `ask`, a script, it answers with the
+/// text that script gives once the page has loaded and any screenshot is taken.
+#[allow(clippy::too_many_arguments)]
+async fn browse(bin: &str, url: &str, width: u32, height: u32, png: Option<Shot<'_>>, dark: bool, limit: std::time::Duration, ask: Option<&str>) -> Result<Option<String>, String> {
     // The render's own time limit starts once it has a browser slot.
     let _slot = browser_slot().await?;
     // Chrome refuses a profile another Chrome is using (exit 21), so each render
@@ -210,7 +234,7 @@ pub(super) async fn run_browser_at(bin: &str, url: &str, width: u32, height: u32
         .kill_on_drop(true);
     let result = match cmd.spawn() {
         Ok(mut child) => {
-            let result = tokio::time::timeout(limit, drive(&mut child, &profile, url, png)).await
+            let result = tokio::time::timeout(limit, drive(&mut child, &profile, url, png, ask)).await
                 .unwrap_or_else(|_| Err(format!("the browser took longer than {} s", limit.as_secs())));
             let _ = child.kill().await;
             result
@@ -240,7 +264,7 @@ const STEP_MS: u64 = 500;
 /// stops while requests are pending, so the page gets its data before its
 /// timers run out. A request that never ends would stop it for good, so after
 /// `NETWORK_WAIT` the clock runs at about real speed whatever the network does.
-async fn drive(child: &mut tokio::process::Child, profile: &std::path::Path, url: &str, png: Option<&std::path::Path>) -> Result<(), String> {
+async fn drive(child: &mut tokio::process::Child, profile: &std::path::Path, url: &str, png: Option<Shot<'_>>, ask: Option<&str>) -> Result<Option<String>, String> {
     // The file holds the port, then the browser's socket path.
     let socket = loop {
         if let Ok(Some(status)) = child.try_wait() {
@@ -279,20 +303,83 @@ async fn drive(child: &mut tokio::process::Child, profile: &std::path::Path, url
             left -= step;
         }
     }
-    if let Some(p) = png {
+    if let Some(Shot { path: p, at }) = png {
         use base64::Engine as _;
         // A spent budget stops the clock, and a stopped page may not paint the
         // frame a screenshot waits for.
         cdp.call("Emulation.setVirtualTimePolicy", json!({ "policy": "advance" })).await?;
-        let shot = cdp.call("Page.captureScreenshot", json!({ "format": "png" })).await?;
+        let mut params = json!({ "format": "png" });
+        if let Some(selector) = at {
+            let found = cdp.call("Runtime.evaluate", json!({ "expression": part_rect(selector), "returnByValue": true })).await?;
+            let rect: Value = serde_json::from_str(found["result"]["value"].as_str().unwrap_or("null")).unwrap_or(Value::Null);
+            let side = |k: &str| rect[k].as_f64();
+            let (Some(x), Some(y), Some(w), Some(h)) = (side("x"), side("y"), side("w"), side("h")) else {
+                return Err(NO_PART.to_string() + &match rect.as_str() {
+                    Some("empty") => format!("{selector} is on the page but has no size, so there is nothing to show"),
+                    Some("bad") => format!("{selector} is not a selector the browser can read"),
+                    _ => format!("nothing on the page matches {selector}; the outline below names what is there"),
+                });
+            };
+            // A little of what is around it, so its edges are seen, but nothing past the page.
+            let (x0, y0) = ((x - PART_PAD).max(0.0), (y - PART_PAD).max(0.0));
+            let (x1, y1) = ((x + w + PART_PAD).min(side("W").unwrap_or(f64::MAX)), (y + h + PART_PAD).min(side("H").unwrap_or(f64::MAX)));
+            params["clip"] = json!({ "x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0, "scale": 1 });
+            params["captureBeyondViewport"] = json!(true);
+        }
+        let shot = cdp.call("Page.captureScreenshot", params).await?;
         let bytes = base64::engine::general_purpose::STANDARD.decode(shot["data"].as_str().unwrap_or_default())
             .map_err(|e| format!("unreadable screenshot from the browser: {e}"))?;
         tokio::fs::write(p, bytes).await.map_err(|e| format!("could not write {}: {e}", p.display()))?;
     }
-    Ok(())
+    let Some(script) = ask else { return Ok(None) };
+    // The script may fetch, and a stopped clock would hold its answers back.
+    cdp.call("Emulation.setVirtualTimePolicy", json!({ "policy": "advance" })).await?;
+    let said = cdp.call("Runtime.evaluate", json!({ "expression": script, "awaitPromise": true, "returnByValue": true })).await?;
+    if let Some(e) = said.get("exceptionDetails") {
+        return Err(format!("the page could not be read: {}", e["exception"]["description"].as_str().or(e["text"].as_str()).unwrap_or("its script failed")));
+    }
+    Ok(said["result"]["value"].as_str().map(String::from))
 }
 
 const BUDGET_SPENT: &str = "Emulation.virtualTimeBudgetExpired";
+
+/// Where a render's screenshot goes, and the one part of the page it shows (`jelly look --at`).
+#[derive(Clone, Copy)]
+pub(super) struct Shot<'a> {
+    pub(super) path: &'a std::path::Path,
+    pub(super) at: Option<&'a str>,
+}
+
+impl<'a> Shot<'a> {
+    pub(super) fn whole(path: &'a std::path::Path) -> Self {
+        Shot { path, at: None }
+    }
+}
+
+/// Starts the error of a render that worked but did not find the part to show:
+/// the agent's selector is wrong, and running it again will not help.
+pub(super) const NO_PART: &str = "--at: ";
+
+/// Pixels of the page shown around the part `jelly look --at` cuts out.
+const PART_PAD: f64 = 12.0;
+
+/// A script that answers where `selector` is on the page, as `{x, y, w, h}` in the
+/// window's own pixels, or says why not: `none`, `empty` or `bad`. A phone render
+/// is the view in a scaled iframe (`look_frame`), so the part is looked for in there.
+fn part_rect(selector: &str) -> String {
+    format!(r#"(() => {{
+  const frame = location.pathname.startsWith("/look-frame/") && document.querySelector("iframe");
+  const doc = frame ? frame.contentDocument : document, win = frame ? frame.contentWindow : window;
+  const box = frame ? frame.getBoundingClientRect() : {{ left: 0, top: 0 }}, k = frame ? box.width / frame.offsetWidth : 1;
+  let part;
+  try {{ part = doc.querySelector({selector}); }} catch {{ return JSON.stringify("bad"); }}
+  if (!part) return JSON.stringify("none");
+  const r = part.getBoundingClientRect();
+  if (!r.width || !r.height) return JSON.stringify("empty");
+  return JSON.stringify({{ x: (r.left + win.scrollX) * k + box.left + (frame ? scrollX : 0), y: (r.top + win.scrollY) * k + box.top + (frame ? scrollY : 0), w: r.width * k, h: r.height * k,
+    W: document.documentElement.scrollWidth, H: document.documentElement.scrollHeight }});
+}})()"#, selector = serde_json::to_string(selector).expect("a string serializes"))
+}
 
 /// One connection to a browser's DevTools socket, attached to one page once `session` is set.
 struct Devtools {
@@ -374,6 +461,8 @@ pub(super) struct LookQ {
     pub(super) compare: Option<String>,
     /// Keep this version under a name to compare with later.
     pub(super) save: Option<String>,
+    /// With `width` and `png`: the screenshot shows only the part this selector names.
+    pub(super) at: Option<String>,
 }
 
 /// `jelly look`: everything an agent needs to pick up a jelly, as plain text:
@@ -392,9 +481,12 @@ pub(super) async fn look(State(app): State<Shared>, Path(name): Path<String>, Qu
         return look_both(&app, port, &name, q.json).await;
     }
     let render_name = name.clone();
+    // The part may lie below the first screen, so its screenshot is of the whole page.
+    let at = q.at.clone();
+    q.full |= at.is_some();
     look_at_width(app, name, q, move |width, height, png: Option<std::path::PathBuf>, dark| {
-        let name = render_name.clone();
-        async move { render(port, &name, None, width, height, png.as_deref(), dark, RENDER_LIMIT).await }
+        let (name, at) = (render_name.clone(), at.clone());
+        async move { render(port, &name, None, width, height, png.as_deref().map(|path| Shot { path, at: at.as_deref() }), dark, RENDER_LIMIT).await }
     }).await
 }
 
@@ -467,14 +559,18 @@ where
         let h = if q.full { snap.as_ref().map(|s| s.page_height).filter(|h| *h > height).unwrap_or(height).min(12000) } else { height };
         match render_page(width, h, Some(path.clone()), false).await {
             Ok(()) => png = Some(path),
-            Err(e) => failed.push(render_failed("no screenshot", &e, "look")),
+            Err(e) => match e.strip_prefix(NO_PART) {
+                Some(why) => notes.push(format!("no screenshot: {why}")),
+                None => failed.push(render_failed("no screenshot", &e, "look")),
+            },
         }
     }
 
     app.validate_render(&name, &owner, j.version)?;
     let mut out = summary(&app, &j);
     let line = |out: &mut String, s: String| { out.push_str(&s); out.push('\n'); };
-    if let Some(p) = &png { line(&mut out, format!("png      {}", p.display())); }
+    if let Some(p) = &png { line(&mut out, format!("png      {}{}", p.display(), q.at.as_deref().map(|at| format!(" · only {at}")).unwrap_or_default())); }
+    if let Some(r) = snap.as_ref().and_then(reads_line) { line(&mut out, r); }
     // Everything from here to the outline is a problem line.
     let problems_from = out.len();
     if let Some(sc) = &snap {
@@ -554,6 +650,18 @@ pub(super) fn summary(app: &App, j: &crate::store::Jelly) -> String {
 
 /// Errors the page threw, dialogs it opened and asks about an element that is
 /// not there, as `error`, `dialog` and `!` lines.
+/// How much the page asks the person to read before they see anything, for the
+/// agent to judge: `reads    first screen: 212 words, 1 picture · whole page: …`.
+pub(super) fn reads_line(sc: &Screen) -> Option<String> {
+    let r = sc.reads.as_ref()?;
+    let part = |v: &Value| {
+        let (w, p) = (v["words"].as_u64().unwrap_or(0), v["pictures"].as_u64().unwrap_or(0));
+        format!("{w} word{}, {p} picture{}", if w == 1 { "" } else { "s" }, if p == 1 { "" } else { "s" })
+    };
+    let smallest = r["smallest"]["px"].as_f64().map(|px| format!(" · smallest text {px}px at {}", r["smallest"]["at"].as_str().unwrap_or("?"))).unwrap_or_default();
+    Some(format!("reads    first screen: {} · whole page: {}{smallest}", part(&r["first"]), part(&r["page"])))
+}
+
 pub(super) fn screen_problems(sc: &Screen) -> Vec<String> {
     let mut out = Vec::new();
     for e in &sc.errors { out.push(format!("error    {e}")); }
@@ -662,7 +770,7 @@ pub(super) async fn render_probes(app: &App, port: u16, tokens: &[String], png: 
          sizes.iter().any(|s| s.2))
     };
     let url = format!("http://127.0.0.1:{port}/probe-frame?t={}", tokens.join(","));
-    run_browser_at(&bin, &url, width.max(500), height, png, dark, RENDER_LIMIT).await?;
+    run_browser_at(&bin, &url, width.max(500), height, png.map(Shot::whole), dark, RENDER_LIMIT).await?;
     // The page posts its snapshot shortly before the browser exits; give it a moment to land.
     let taken = || -> Vec<Option<Screen>> {
         let probes = app.probes.lock().expect("probes lock");
@@ -830,6 +938,7 @@ pub(super) async fn look_both(app: &Shared, port: u16, name: &str, json: bool) -
     let mut out = summary(app, &j);
     let line = |out: &mut String, s: String| { out.push_str(&s); out.push('\n'); };
     if let Some(p) = &png { line(&mut out, format!("png      {} · desktop on the left, phone on the right", p.display())); }
+    if let Some(r) = desk_sc.as_ref().and_then(reads_line) { line(&mut out, r); }
     let problems_from = out.len();
     let desk_problems = measured_problems(&desk_sc, &desk_dark_sc);
     // Only the problems desktop does not have, so nothing is said twice.
@@ -1123,7 +1232,7 @@ pub(super) async fn try_steps(State(app): State<Shared>, Path(name): Path<String
         dir.join(format!("{}-try-{width}.png", crate::disk::name(&name)))
     });
     let mut png = None;
-    match render(port, &name, Some(&token), width, height, shot.as_deref(), false, RENDER_LIMIT).await {
+    match render(port, &name, Some(&token), width, height, shot.as_deref().map(Shot::whole), false, RENDER_LIMIT).await {
         Ok(()) => {
             png = shot;
             for _ in 0..30 {
@@ -1302,6 +1411,20 @@ mod problem_tests {
 
     /// Unreadable text is one line per color pair, worst first, and says which
     /// scheme it is in; every kind shows a few items and counts the rest.
+    #[test]
+    fn the_reads_line_counts_words_and_pictures_and_names_the_smallest_text() {
+        let mut sc = measured(json!([]), json!([]));
+        assert_eq!(reads_line(&sc), None, "a snapshot that did not measure it prints nothing");
+        sc.reads = Some(json!({"first": {"words": 212, "pictures": 1}, "page": {"words": 1840, "pictures": 0}, "smallest": {"px": 11.5, "at": ".hint"}}));
+        assert_eq!(reads_line(&sc).unwrap(), "reads    first screen: 212 words, 1 picture · whole page: 1840 words, 0 pictures · smallest text 11.5px at .hint");
+    }
+
+    #[test]
+    fn a_part_is_looked_for_by_a_selector_that_cannot_break_out_of_the_script() {
+        let script = part_rect("x\"); alert(1); (\"");
+        assert!(script.contains(r#"doc.querySelector("x\"); alert(1); (\"")"#), "{script}");
+    }
+
     #[test]
     fn problems_print_a_few_lines_per_kind() {
         let text = |at: &str, fg: &str, ratio: f64| json!({"at": at, "text": "t", "fg": fg, "bg": "#ffffff", "ratio": ratio});

@@ -5,6 +5,10 @@ comments, TODOs, findings) and the person has to agree what happens to each.
 You sort them first; the person only corrects. It answers "is this the right
 pile for each, and where were you guessing?"
 
+The page opens with what needs the person: the items you were unsure of and the
+items you asked about, each with its question drawn on it. Below that, each lane
+is a full-width list, one line per item; a tap opens an item to move it.
+
 ```bash
 # Write your own state.json. To change the view or verbs: jelly recipes triage --out DIR
 jelly make triage --recipe triage --state state.json --about "Triage: <what is being sorted>"
@@ -23,7 +27,7 @@ are a starting point; change them when the list needs something else.
 | `ask` | What the person asked for, in their words. Quote them. |
 | `next` | What you do when they say go: "Fix the Do now lane, top to bottom". |
 | `lanes[]` | `id`, `label`, `hint` (a few words under the label), `tone` (`accent`, `warn`, `idle`, `good` or `bad`: the lane's colour), and `ordered: true` when the order inside the lane means something. Two to five lanes. |
-| `items[]` | `id`, `ref` (what they know it by: `#12`, a test name; three characters fit on a dot), `title`, `lane`, `agent_lane` (the same as `lane` to start), `reason` (one line: why this lane), `confidence` (0 a guess, 1 certain), and `impact` and `effort` (1 to 5) to place it on the scatter. |
+| `items[]` | `id`, `ref` (what they know it by: `#12`, a test name; three characters fit on a scatter dot), `title`, `lane`, `agent_lane` (the same as `lane` to start), `reason` (one line: why this lane), `confidence` (0 a guess, 1 certain), and optionally `impact` and `effort` (1 to 5): with them the page offers an impact × effort scatter. |
 | `unsure_below` | Items with less `confidence` than this are shown first. 0.6 unless you set it. |
 | `whys[]` | Reasons offered after the person moves something, one tap each. Write ones that fit this list. |
 
@@ -39,11 +43,16 @@ Add items later with the `add` verb, not by editing state: it checks them.
   Aim for a handful below `unsure_below`, not half the list.
 - **One line of reason, about this item.** "Low priority" is a lane, not a
   reason. Say what you saw: "Only bites with two agents in one project."
-- **Impact and effort on every item you can judge.** The scatter is where a
-  wrong lane shows: a quick win sitting in Later, a big bet in Do now.
-- **Ask on the item.** Pin a real decision that blocks sorting to its card:
-  `jelly ask triage "…" --option … --recommend … --at "#i-<item id>"`.
-  A lane is `#lane-<lane id>`.
+- **A title they can read.** Write what the item is in a few words ("Never
+  force-add ignored files"), not a file name or a slug; put those in `ref`.
+- **Impact and effort when they decide the lane.** The scatter is where a
+  wrong lane shows: a quick win sitting in Later, a big bet in Do now. Leave
+  them out when they say nothing, as for a list of notes to keep or delete.
+- **Ask on the item.** Pin a real decision that blocks sorting to it:
+  `jelly ask triage "…" --option … --recommend … --why … --at "#i-<item id>"`.
+  The page draws the question on the item, at the top under "Needs you", with
+  your recommendation; the answer arrives as an `answer` event. A lane is
+  `#lane-<lane id>`; an ask pinned there goes to jelly's stack of questions.
 - **Their move stands.** Once the person has moved an item, `resort` refuses.
   If you disagree, ask.
 

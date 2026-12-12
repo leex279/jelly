@@ -1080,6 +1080,30 @@
       .map((r) => `${r.responseStatus} ${r.name.replace(location.origin, "")}`));
     return out;
   }
+  // How much the page asks the person to read, and how much it shows: on the
+  // first screen and on the whole page, with the smallest text. `jelly look`
+  // prints it for the agent to judge; it is not a problem by itself.
+  function reads() {
+    const count = () => ({ words: 0, pictures: 0 }), first = count(), page = count();
+    let smallest = null;
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+      const e = t.parentElement, words = t.textContent.trim().split(/\s+/).filter(Boolean).length;
+      if (!words || !e || isOurs(e) || e.closest("script, style, noscript, template") || !measurable(e)) continue;
+      page.words += words;
+      if (e.getBoundingClientRect().top + scrollY < innerHeight) first.words += words;
+      const px = parseFloat(getComputedStyle(e).fontSize);
+      if (px && (!smallest || px < smallest.px)) smallest = { px: Math.round(px * 10) / 10, at: shortSelector(e) };
+    }
+    for (const e of document.querySelectorAll("img, svg, canvas, video, iframe, picture")) {
+      const r = e.getBoundingClientRect();
+      // An icon is not a picture, and a picture inside a picture counts once.
+      if (isOurs(e) || r.width < 64 || r.height < 64 || e.parentElement.closest("svg, picture")) continue;
+      page.pictures++;
+      if (r.top + scrollY < innerHeight) first.pictures++;
+    }
+    return { first, page, smallest };
+  }
   // At most one post per interval, so a page that changes all the time still reports.
   function postSnapshot() {
     // A trial's page is not what `jelly look` should show; it reports in `runTrial`.
@@ -1089,7 +1113,7 @@
       fetch(screenUrl, { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ owner: boot.snapshotOwner, text: agentSnapshot(), width: innerWidth, height: innerHeight, version, errors, dialogs,
           // Only `jelly look`'s own renders measure problems; a person's browser does not pay for them.
-          ...(agentMode && { dark: darkRender, contrast: contrast(), problems: darkRender ? [] : problems() }),
+          ...(agentMode && { dark: darkRender, contrast: contrast(), problems: darkRender ? [] : problems(), ...(!darkRender && { reads: reads() }) }),
           page_height: document.documentElement.scrollHeight, asks: askReport() }) }).then((r) => { if (r.status === 409) reload(); }).catch(() => {});
     }, agentMode ? 400 : 1200);
   }

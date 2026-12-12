@@ -230,7 +230,8 @@ pub enum Cmd {
     /// `jelly ask NAME --spec spec.json` makes an ask page: one or more questions,
     /// each an ask with options (label, does, gains, costs, effort, a
     /// live HTML preview), a recommendation and why. Asking again with the same
-    /// name starts a new round. Spec: {"title", "context", "questions": [{"id",
+    /// name starts a new round. On a jelly that has a view of its own the view
+    /// stays, and draws the questions itself. Spec: {"title", "context", "questions": [{"id",
     /// "question", "context", "recommend", "why", "options": [...]}]}.
     Ask {
         name: String,
@@ -277,6 +278,14 @@ pub enum Cmd {
     /// and `--poster` also render one width, with a screenshot of it. --json
     /// prints {jelly, version, summary, problems, png, outline}.
     ///
+    /// `--at "#chart"` is the close look: one width, and a png of that part
+    /// alone at full size. A whole page of several screens is shown to you
+    /// scaled down, so look at the part you are judging.
+    ///
+    /// The `reads` line says how much the page asks the person to read and how
+    /// much it shows, on the first screen and on the whole page, and its
+    /// smallest text.
+    ///
     /// `--compare v12` shows what changed since version 12 (or since a version
     /// kept with `--save NAME`): the outline lines added, removed or changed, the
     /// problems that are new or fixed, and one png with before and after side by
@@ -293,6 +302,10 @@ pub enum Cmd {
         /// One width; screenshot the whole page, not just the first screen.
         #[arg(long)]
         full: bool,
+        /// One width; the screenshot shows only the part this selector names, at
+        /// full size, wherever it is on the page.
+        #[arg(long, value_name = "SELECTOR", conflicts_with_all = ["text", "poster", "compare"])]
+        at: Option<String>,
         /// Print only what needs fixing: errors the page threw and `!` warnings.
         #[arg(long, conflicts_with = "json")]
         problems: bool,
@@ -452,6 +465,29 @@ pub enum Cmd {
         /// Remove NAME. It must hold no jelly, archived ones included.
         #[arg(long, requires = "name", conflicts_with = "to")]
         rm: bool,
+    },
+    /// Capture a page of the running product, to build a mock from the real
+    /// screen. Writes two files into DIR: NAME.png, the whole page as the
+    /// person sees it, and NAME.html, the same page as one file with its styles
+    /// inline and nothing that runs. Change the HTML and use it as a preview or
+    /// an exhibit, or add either to a jelly with `jelly asset`.
+    ///
+    /// The page is loaded by a fresh browser with no login, on this machine.
+    /// Pictures and fonts stay at their addresses, so they show while the
+    /// product is running.
+    Capture {
+        /// The page's address, http or https.
+        #[arg(value_name = "ADDRESS")]
+        page: String,
+        /// The folder to write into; it is made if missing.
+        #[arg(long, value_name = "DIR")]
+        out: PathBuf,
+        /// The files' name. Defaults to one made from the address.
+        #[arg(long)]
+        name: Option<String>,
+        /// The window's width, 500 or more.
+        #[arg(long, default_value_t = 1280)]
+        width: u32,
     },
     /// Add files (images, video, models, data) next to a jelly. A view refers
     /// to them as `assets/<file>`. They stay out of state and undo.

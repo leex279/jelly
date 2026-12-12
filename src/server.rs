@@ -28,6 +28,7 @@ mod export;
 mod feed;
 mod hear;
 mod look;
+pub(crate) use look::capture;
 mod share;
 mod template;
 mod update;
@@ -1393,7 +1394,7 @@ mod tests {
 
     async fn seen(app: &Shared) -> String {
         let response = look(State(app.clone()), Path("test:x".into()),
-            Query(LookQ { width: Some(1280), height: None, png: false, full: false, json: false, compare: None, save: None }), axum::http::HeaderMap::new()).await.unwrap();
+            Query(LookQ { width: Some(1280), height: None, png: false, full: false, json: false, compare: None, save: None, at: None }), axum::http::HeaderMap::new()).await.unwrap();
         String::from_utf8(axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap().to_vec()).unwrap()
     }
 
@@ -1441,7 +1442,7 @@ mod tests {
                 let (resume, resumed) = tokio::sync::oneshot::channel();
                 let mut rendezvous = Some((started, resumed));
                 let seeing = look_at_width(app.clone(), "test:x".into(),
-                    LookQ { width: Some(1280), height: None, png, full: false, json: false, compare: None, save: None },
+                    LookQ { width: Some(1280), height: None, png, full: false, json: false, compare: None, save: None, at: None },
                     move |_, _, path, dark| {
                         assert_eq!(path.is_some(), png);
                         let light = (!dark).then(|| rendezvous.take().expect("one light render"));
@@ -1488,11 +1489,11 @@ mod tests {
             std::fs::set_permissions(&browser, std::fs::Permissions::from_mode(0o755)).unwrap();
             let browser = browser.to_str().unwrap().to_string();
             let response = look_at_width(app.clone(), "test:x".into(),
-                LookQ { width: Some(1280), height: None, png: true, full: false, json: false, compare: None, save: None },
+                LookQ { width: Some(1280), height: None, png: true, full: false, json: false, compare: None, save: None, at: None },
                 move |width, height, path, dark| {
                     let browser = browser.clone();
                     async move {
-                        run_browser(&browser, 0, "test:x", None, width, height, path.as_deref(), dark, RENDER_LIMIT).await
+                        run_browser(&browser, 0, "test:x", None, width, height, path.as_deref().map(look::Shot::whole), dark, RENDER_LIMIT).await
                     }
                 }).await.unwrap();
             let out = String::from_utf8(axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap().to_vec()).unwrap();
@@ -1511,7 +1512,7 @@ mod tests {
         let current = owner(&app, "test:x").await;
         let posting = app.clone();
         let response = look_at_width(app.clone(), "test:x".into(),
-            LookQ { width: Some(1280), height: None, png: true, full: false, json: false, compare: None, save: None },
+            LookQ { width: Some(1280), height: None, png: true, full: false, json: false, compare: None, save: None, at: None },
             move |_, _, path, dark| {
                 let (app, owner) = (posting.clone(), current.clone());
                 async move {
@@ -1540,7 +1541,7 @@ mod tests {
             let posting_app = app.clone();
             let posting_owner = current.clone();
             let seeing = look_at_width(app.clone(), "test:x".into(),
-                LookQ { width: Some(1280), height: None, png: false, full: false, json: false, compare: None, save: None },
+                LookQ { width: Some(1280), height: None, png: false, full: false, json: false, compare: None, save: None, at: None },
                 move |_, _, path, dark| {
                     assert!(path.is_none() && !dark);
                     let app = posting_app.clone();
@@ -1772,7 +1773,7 @@ mod tests {
         let current = owner(&app, "test:x").await;
         post_both(&app, snapshot(&current, "PAGE", version)).await.unwrap();
         let look_x = || async {
-            let response = look_at_width(app.clone(), "test:x".into(), LookQ { width: Some(1280), height: None, png: false, full: false, json: false, compare: None, save: None },
+            let response = look_at_width(app.clone(), "test:x".into(), LookQ { width: Some(1280), height: None, png: false, full: false, json: false, compare: None, save: None, at: None },
                 |_, _, _, _| async { Err("no browser".to_string()) }).await.unwrap();
             String::from_utf8(axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap().to_vec()).unwrap()
         };

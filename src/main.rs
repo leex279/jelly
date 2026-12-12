@@ -172,7 +172,7 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
     let by = cli.by.clone().unwrap_or_else(|| "agent".into());
     let json = cli.json;
     if json && matches!(cli.cmd, Cmd::Serve { .. } | Cmd::Recipes { .. } | Cmd::Setup { .. } | Cmd::Update | Cmd::Open { .. } | Cmd::Pull { .. } | Cmd::Dev { .. }
-        | Cmd::Design { .. } | Cmd::Asset { .. } | Cmd::Pr { .. } | Cmd::Share { .. } | Cmd::Unshare { .. } | Cmd::Relay { .. } | Cmd::Takedown { .. } | Cmd::Trust { .. } | Cmd::Use { .. } | Cmd::Hear { wait: false, .. }) {
+        | Cmd::Design { .. } | Cmd::Asset { .. } | Cmd::Capture { .. } | Cmd::Pr { .. } | Cmd::Share { .. } | Cmd::Unshare { .. } | Cmd::Relay { .. } | Cmd::Takedown { .. } | Cmd::Trust { .. } | Cmd::Use { .. } | Cmd::Hear { wait: false, .. }) {
         return Err("this command has no --json output".into());
     }
     // A change prints the daemon's event as it is, or one line about it.
@@ -765,7 +765,7 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
             let questions = spec.get("questions").map_or(1, |q| q.as_array().map_or(0, Vec::len));
             let r = send("POST", &api(&format!("/{}/asks/round", id(&name)?)), json!({"spec": spec, "project": project(), "by": by}))?;
             let jelly = r["jelly"].as_str().unwrap_or(&name).to_string();
-            let round = &r["state"]["round"];
+            let round = &r["round"];
             let since = format!("seq:{}", r["seq"]);
             if json {
                 return print(json!({"jelly": jelly, "round": round, "questions": questions, "since": since, "next": format!("jelly hear --wait {jelly} --since {since} --json")}));
@@ -857,16 +857,17 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
             };
             if json { print(done) } else { output(format_args!("{line}\n")) }
         }
-        Cmd::Look { name, text, width, full, problems, poster, compare, save } => {
+        Cmd::Look { name, text, width, full, at, problems, poster, compare, save } => {
             let mut q = vec![];
             if let Some(c) = &compare { q.push(format!("compare={}", encode(c))); }
             if let Some(s) = &save { q.push(format!("save={}", encode(s))); }
             // Without a width the daemon renders desktop and phone side by side;
             // these flags are about one render, so they pick one width.
-            let width = width.or((text || full || poster).then_some(1280));
+            let width = width.or((text || full || poster || at.is_some()).then_some(1280));
             if let Some(w) = width { q.push(format!("width={w}")); }
             if width.is_some() && compare.is_none() && !text { q.push("png=true".into()); }
             if full { q.push("full=true".into()); }
+            if let Some(a) = &at { q.push(format!("at={}", encode(a))); }
             if json { q.push("json=true".into()); }
             let url = api(&format!("/{}/look?{}", id(&name)?, q.join("&")));
             // A jelly that changes while it renders (a live log, a monitor) answers 409;
@@ -1036,6 +1037,25 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
                     output(format_args!("{}", resp.into_string().map_err(|e| e.to_string())?))
                 }
             }
+        }
+        Cmd::Capture { page: url, out, name, width } => {
+            if !(url.starts_with("http://") || url.starts_with("https://")) {
+                return Err(format!("{url} is not a page address: it starts with http:// or https://").into());
+            }
+            if width < 500 {
+                return Err("the browser cannot open a window narrower than 500px".into());
+            }
+            let name = name.unwrap_or_else(|| capture_name(&url));
+            if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.') {
+                return Err(format!("{name:?} is not a file name: use letters, digits, `-`, `_` and `.`").into());
+            }
+            std::fs::create_dir_all(&out).map_err(|e| format!("could not make {}: {e}", out.display()))?;
+            let (png, html) = (out.join(format!("{name}.png")), out.join(format!("{name}.html")));
+            let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+            let page = rt.block_on(server::capture(&url, width, &png))?;
+            std::fs::write(&html, &page).map_err(|e| format!("could not write {}: {e}", html.display()))?;
+            output(format_args!("png      {}\nhtml     {} ({} KB)\n", png.display(), html.display(), page.len().div_ceil(1024)))?;
+            Ok(())
         }
         Cmd::Asset { name, files, rm: true } => {
             for f in files {
@@ -1528,6 +1548,15 @@ fn report_line(ev: &Value) -> String {
     format!("{} v{}: {what}{changed} · since seq:{}", s(&ev["jelly"]), ev["version"], ev["seq"])
 }
 
+/// A file name for a captured page, from its address: `localhost-3000-settings-billing`.
+fn capture_name(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    let rest = rest.split(['?', '#']).next().unwrap_or(rest);
+    let name: String = rest.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+    let parts: Vec<&str> = name.split('-').filter(|p| !p.is_empty()).collect();
+    if parts.is_empty() { "page".into() } else { parts.join("-") }
+}
+
 /// What `jelly ask --spec` did, in one line.
 fn ask_line(jelly: &str, round: &Value, questions: usize, since: &str) -> String {
     format!("{jelly} round {round}: asked {questions} question{}. Answers arrive in `jelly hear`, or block on `jelly hear --wait {jelly} --since {since}`", if questions == 1 { "" } else { "s" })
@@ -1736,6 +1765,13 @@ mod tests {
     use super::{answer_line, shown, wait_line, write_output};
     use std::io::{self, Write};
     use serde_json::json;
+
+    #[test]
+    fn a_captured_page_is_named_after_its_address() {
+        assert_eq!(super::capture_name("http://localhost:3000/settings/billing?tab=2#x"), "localhost-3000-settings-billing");
+        assert_eq!(super::capture_name("https://Example.com/"), "example-com");
+        assert_eq!(super::capture_name("http://"), "page");
+    }
 
     #[test]
     fn a_fetched_screenshot_replaces_the_daemons_path_in_text_and_json() {

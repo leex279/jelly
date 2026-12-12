@@ -148,12 +148,14 @@ pub(super) struct RoundReq {
     pub(super) by: Option<String>,
 }
 
-/// A round of questions on an ask page, made or updated in one step.
+/// A round of questions, asked in one step: on an ask page made for it, or on a jelly with a view of its own.
 pub(super) async fn ask_round(State(app): State<Shared>, Path(name): Path<String>, Json(r): Json<RoundReq>) -> Result<Json<Value>, ApiError> {
     let who = by(r.by)?;
     let id = if r.project.is_empty() || name.contains(':') { name.clone() } else { format!("{}:{name}", r.project) };
     app.not_shared(&id, "start a new round of questions")?;
-    app.change_many(|s| s.ask_round(&name, &r.spec, ASK_VIEW, ASK_VERBS, &r.project, &who))
+    let Json(mut out) = app.change_many(|s| s.ask_round(&name, &r.spec, ASK_VIEW, ASK_VERBS, &r.project, &who))?;
+    out["round"] = app.store.lock().expect("store lock").get(&id)?.asks.iter().filter_map(crate::store::Ask::round).max().into();
+    Ok(Json(out))
 }
 
 #[cfg(test)]

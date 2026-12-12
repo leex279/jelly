@@ -157,6 +157,11 @@ impl Ask {
         self.answer.is_none() && self.unasked.is_none()
     }
 
+    /// The round it was asked in (`group` is `round-N`), or none for an ask outside a round.
+    pub fn round(&self) -> Option<u64> {
+        self.group.as_deref()?.strip_prefix("round-")?.parse().ok()
+    }
+
     /// One line for agents, `a1 ask "Which order?" [a★/b] at #list`: `jelly look`
     /// and `jelly waiting` both use it. A seen ask shows `[seen]`.
     pub fn summary(&self) -> String {
@@ -1310,10 +1315,12 @@ impl Store {
         self.commit(name, EventKind::Ask, by, None, Some(args), Vec::new(), previous_entry)
     }
 
-    /// One round of an ask: a set of questions the person answers together, on
-    /// a jelly made for it (created with `view` and `verbs` if it does not
-    /// exist). Asking again starts a new round and unasks what the last
-    /// round left open. All or nothing: a bad question changes nothing.
+    /// One round of an ask: a set of questions the person answers together.
+    /// Without a jelly by that name, one is made for it with `view` and
+    /// `verbs`, the ask page. A jelly with a view of its own keeps it and only
+    /// gets the asks, for its view to draw. Asking again starts a new round
+    /// and unasks what earlier rounds left open. All or nothing: a bad
+    /// question changes nothing.
     #[allow(clippy::too_many_arguments)]
     pub fn ask_round(&mut self, name: &str, spec: &Value, view: &str, verbs_src: &str, project: &str, by: &str) -> Result<Vec<Event>, BatchError> {
         let single = spec.get("questions").is_none();
@@ -1324,7 +1331,9 @@ impl Store {
         let title = spec["title"].as_str().or(spec["question"].as_str()).unwrap_or("").to_string();
         let id = if project.is_empty() || name.contains(':') { name.to_string() } else { format!("{project}:{name}") };
         let exists = self.jellies.contains_key(&id);
-        let round = if exists { self.get(&id)?.state["round"].as_u64().unwrap_or(0) + 1 } else { 1 };
+        // The ask page is the jelly whose verbs have the `setup` a round calls.
+        let own_view = exists && !verbs::check(&self.get(&id)?.verbs).is_ok_and(|names| names.iter().any(|n| n == "setup"));
+        let round = if exists { self.get(&id)?.asks.iter().filter_map(Ask::round).max().unwrap_or(0) + 1 } else { 1 };
         let group = format!("round-{round}");
         // Validate every question before touching anything.
         let mut items = Vec::new();
@@ -1340,15 +1349,18 @@ impl Store {
         let result = (|| -> Result<(), Error> {
             if !exists {
                 events.push(self.make(&id, view.into(), verbs_src.into(), serde_json::json!({}), by, false, &title, "")?);
-            } else if self.get(&id)?.view != view {
+            } else if !own_view && self.get(&id)?.view != view {
                 events.push(self.shape(&id, Some(view.into()), Some(verbs_src.into()), Some(title.clone()), by)?);
             }
-            let open: Vec<String> = self.get(&id)?.asks.iter().filter(|a| a.is_open()).map(|a| a.id.clone()).collect();
+            // An ask outside a round, put there with `jelly ask NAME "…"`, stays.
+            let open: Vec<String> = self.get(&id)?.asks.iter().filter(|a| a.is_open() && a.round().is_some()).map(|a| a.id.clone()).collect();
             for a in open {
                 events.push(self.unask(&id, &a, by)?);
             }
-            let setup = serde_json::json!({"title": title, "context": spec["context"], "round": round});
-            events.push(self.do_verb(&id, "setup", setup, by)?);
+            if !own_view {
+                let setup = serde_json::json!({"title": title, "context": spec["context"], "round": round});
+                events.push(self.do_verb(&id, "setup", setup, by)?);
+            }
             for item in items {
                 events.push(self.put_ask(&id, item, by)?);
             }
@@ -3038,6 +3050,26 @@ mod tests {
         assert!(j.asks[0].answer.is_some(), "answers stay");
         assert!(j.asks[1].unasked.is_some(), "what the last round left open is unasked");
         assert_eq!(j.asks[2].group.as_deref(), Some("round-2"));
+    }
+
+    #[test]
+    fn a_round_on_a_jelly_with_its_own_view_only_adds_the_asks() {
+        let (_d, mut s) = store();
+        s.make("jelly:plan", "<p>mine</p>".into(), "const verbs = { put(state) {} };".into(), json!({"round": 7}), "claude", false, "", "").unwrap();
+        s.ask("jelly:plan", json!({"title": "Seen the header?", "seen": true}), "claude").unwrap();
+        let round = json!({"questions": [
+            {"id": "owner", "question": "Who owns it?", "recommend": "u", "why": "simple", "options": [{"id": "u", "label": "User", "preview": "<b>mine</b>", "gains": ["simple"]}, {"id": "t", "label": "Team"}]}]});
+        s.ask_round("plan", &round, "<p>ask</p>", ASK_VERBS, "jelly", "claude").unwrap();
+        let j = s.get("jelly:plan").unwrap();
+        assert_eq!((j.view.as_str(), j.state.clone()), ("<p>mine</p>", json!({"round": 7})), "the view and state are its own");
+        let owner = &j.asks[1];
+        assert_eq!((owner.round(), owner.anchor["selector"].as_str(), owner.options[0].preview.as_str()), (Some(1), Some("#q-owner"), "<b>mine</b>"));
+
+        s.ask_round("plan", &json!({"question": "And who edits it?", "options": [{"id": "o", "label": "Its owner"}]}), "<p>ask</p>", ASK_VERBS, "jelly", "claude").unwrap();
+        let j = s.get("jelly:plan").unwrap();
+        assert!(j.asks[0].is_open(), "an ask outside a round stays");
+        assert!(j.asks[1].unasked.is_some(), "what the last round left open is unasked");
+        assert_eq!((j.asks[2].round(), j.view.as_str()), (Some(2), "<p>mine</p>"));
     }
 
     #[test]

@@ -123,6 +123,8 @@ jelly template report --set ./report       # save a layout once as a template ve
 jelly template report --upgrade --all      # move every copy to the newest version; each keeps its own state
 jelly design --use acme                    # this project takes the named design acme; views link assets/design.css for its tokens
 jelly look plan                            # desktop and phone: outline, problems, one png
+jelly look plan --at "#chart"              # a close look at one part, at full size
+jelly capture http://localhost:3000 --out /tmp/shots   # the running product's page as a png and one HTML file, to build a mock from
 jelly try plan --click "#add" --type "#title=Tea" --click "#save"     # use it; nothing is saved
 jelly show plan                           # when they ask to see it: opens it full size on their screen
 jelly ask plan "Which layout?" --option dense="Dense" --option roomy="Roomy" \

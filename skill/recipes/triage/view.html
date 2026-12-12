@@ -28,27 +28,33 @@
   #ask:not(:empty)::before { content: "“"; } #ask:not(:empty)::after { content: "”"; }
   small.k { font: 600 11px ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 
-  /* ---- the map: every item as a chip, grouped by lane ---- */
-  #mix { display: flex; gap: 10px 22px; flex-wrap: wrap; margin-top: 16px; }
-  #mix .grp { min-width: 0; }
-  #mix .grp > b { font-size: 13px; } #mix .grp > span { font-size: 13px; color: var(--muted); margin-left: 5px; }
-  #mix .chips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 5px; }
-  .chip { all: unset; box-sizing: border-box; cursor: pointer; min-width: 30px; height: 24px; padding: 0 5px; border-radius: 7px; background: var(--c); color: var(--c-on, var(--on)); font: 700 11px/24px ui-monospace, Menlo, monospace; text-align: center; border: 1.5px solid var(--c); }
-  .chip.unsure { background: color-mix(in srgb, var(--c) 16%, var(--card)); color: var(--ink); border-style: dashed; }
-  .chip.done { background: var(--soft); border-color: var(--line); color: var(--muted); } .chip.on { outline: 2px solid var(--ink); outline-offset: 1px; }
-  #mix.many .chip { min-width: 12px; width: 12px; height: 12px; padding: 0; border-radius: 3px; font-size: 0; }
+  /* ---- the overview: each lane, how many, and whether it is sorted ---- */
+  #mix { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  #mix button { display: inline-flex; gap: 8px; align-items: center; border: 1.5px solid var(--line); border-left: 5px solid var(--c); background: var(--card); border-radius: 10px; padding: 6px 12px; font-size: 14px; }
+  #mix button b { font-weight: 650; } #mix button span { font: 600 12.5px ui-monospace, Menlo, monospace; color: var(--muted); }
+  #mix button .ok { color: var(--good); font-family: inherit; }
 
-  /* ---- what the agent was unsure about, first ---- */
-  #unsure { margin-top: 22px; }
-  #unsure .head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
-  #unsure h2 { margin: 0; font-size: 18px; }
-  #unsure .head span { color: var(--muted); font-size: 13px; }
-  .strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-top: 10px; }
-  .ucard { scroll-snap-align: start; background: var(--card); border: 1.5px dashed var(--c); border-radius: var(--r); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
-  .ucard .from { font-size: 12.5px; color: var(--muted); } .ucard .from b { color: var(--ink); }
-  .ucard .t { font-weight: 650; line-height: 1.3; font-size: 14.5px; }
-  .ucard .why { color: var(--ink-2); font-size: 13px; flex: 1; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  .ucard .t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  /* ---- what needs the person first: the agent's guesses and its questions ---- */
+  #needs { margin-top: 26px; }
+  #needs > .head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  h2 { margin: 0; font-size: 18px; }
+  #needs > .head span { color: var(--muted); font-size: 13.5px; }
+  .ucard { margin-top: 10px; background: var(--card); border: 1.5px dashed var(--c); border-left: 5px solid var(--c); border-radius: var(--r); padding: 12px 14px; display: grid; gap: 6px; scroll-margin: 80px 0 200px; }
+  .ucard .t { font-weight: 650; line-height: 1.3; font-size: 15px; overflow-wrap: anywhere; }
+  .ucard .why { color: var(--ink-2); font-size: 14px; overflow-wrap: anywhere; }
+  .ucard .k { font-size: 12.5px; color: var(--muted); }
+  /* A question the agent pinned to this item, drawn on it. */
+  .qa { border-top: 1px solid var(--line); padding-top: 8px; display: grid; gap: 6px; }
+  .qa .qt { font-weight: 650; font-size: 14.5px; } .qa .ctx { color: var(--ink-2); font-size: 13.5px; }
+  .qa .rec { font-size: 13px; color: var(--muted); }
+  .qa .opts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .qa .opts button { border: 1.5px solid var(--line); background: var(--card); border-radius: 10px; padding: 6px 12px; font-size: 13.5px; font-weight: 600; text-align: left; }
+  .qa .opts button.rec-o { border-color: var(--accent); }
+  .qa .opts button.rec-o::after { content: " · recommended"; font-weight: 500; color: var(--muted); }
+  .qa .opts button.on { background: color-mix(in srgb, var(--accent) 14%, var(--card)); border-color: var(--accent); }
+  .qa .note { display: flex; gap: 6px; }
+  .qa .note input { flex: 1; min-width: 0; font: inherit; font-size: 13.5px; color: var(--ink); background: var(--card); border: 1.5px solid var(--line); border-radius: 10px; padding: 6px 10px; }
+  .qa .said { background: var(--good-soft); }
 
   .ref { font: 600 12px ui-monospace, Menlo, monospace; color: var(--muted); }
   /* Where it belongs: one segment per lane. The agent's guess carries a question mark. */
@@ -68,19 +74,20 @@
   #tabs { display: inline-flex; margin-top: 24px; border: 1.5px solid var(--line); border-radius: 99px; overflow: hidden; background: var(--card); }
   #tabs button { border: 0; background: none; padding: 7px 16px; font-size: 13.5px; font-weight: 600; color: var(--muted); }
   #tabs button.on { background: var(--ink); color: var(--bg); }
-  #board { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 12px; margin-top: 12px; align-items: start; }
-  .lane { min-width: 0; background: var(--soft); border-radius: var(--r); border-top: 5px solid var(--c); padding: 10px; min-height: 120px; }
+  #board { display: grid; gap: 14px; margin-top: 12px; }
+  .lane { min-width: 0; background: var(--soft); border-radius: var(--r); border-left: 5px solid var(--c); padding: 10px 12px; scroll-margin: 20px; }
   .lane.over { outline: 2px dashed var(--c); outline-offset: 2px; }
-  .lane header { display: flex; gap: 8px; align-items: center; padding: 2px 4px 8px; flex-wrap: wrap; }
+  .lane header { display: flex; gap: 4px 10px; align-items: baseline; padding: 2px 4px 8px; flex-wrap: wrap; }
   .lane header b { font-size: 16px; } .lane header .n { font: 600 12px ui-monospace, monospace; color: var(--muted); }
-  .lane header .hint { font-size: 12.5px; color: var(--muted); flex: 1; }
+  .lane header .hint { font-size: 13px; color: var(--muted); flex: 1 1 200px; }
+  .lane header .end { margin-left: auto; display: inline-flex; gap: 6px; align-items: baseline; }
   .lane header button { border: 1.5px solid var(--line); background: var(--card); border-radius: 99px; padding: 4px 12px; font-size: 13px; font-weight: 600; }
   .lane header .ok { color: var(--good); font-weight: 700; font-size: 13.5px; }
   .lane header .undo { border: 0; background: none; color: var(--muted); text-decoration: underline; padding: 4px 2px; font-weight: 500; }
   /* Blocks, not a grid: a question about an item then sits right below that item. */
-  .cards > * + * { margin-top: 8px; }
+  .cards > * + * { margin-top: 6px; }
   .lane .empty { color: var(--muted); font-size: 13px; padding: 14px 6px; text-align: center; }
-  .item { position: relative; background: var(--card); border: 1.5px solid var(--line); border-left: 5px solid var(--c); border-radius: 12px; padding: 9px 12px; cursor: pointer; scroll-margin: 80px 0 200px; }
+  .item { position: relative; background: var(--card); border: 1.5px solid var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; scroll-margin: 80px 0 200px; }
   .item[draggable=true] { cursor: grab; }
   .item.unsure { border-style: dashed; border-left-style: solid; }
   .item.on { border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 22%, transparent); cursor: default; }
@@ -89,8 +96,10 @@
   .cards.end::after { content: ""; display: block; height: 3px; border-radius: 2px; background: var(--c); }
   .item .top { display: flex; gap: 8px; align-items: baseline; }
   .item .num { font: 700 12px ui-monospace, monospace; color: var(--c-ink, var(--c)); }
-  .item .t { flex: 1; font-weight: 600; line-height: 1.3; font-size: 14.5px; }
-  .item .why { color: var(--ink-2); font-size: 13px; margin-top: 3px; }
+  .item .t { flex: 1; min-width: 0; font-weight: 600; line-height: 1.3; font-size: 14.5px; overflow-wrap: anywhere; }
+  .item .why { color: var(--ink-2); font-size: 13.5px; margin-top: 2px; overflow-wrap: anywhere; }
+  /* Closed, the reason is one line; open, all of it. */
+  .item:not(.on) .why { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .lane.accepted .item:not(.on) .why { display: none; }
   /* How sure the agent was, as signal bars. */
   .conf { display: inline-flex; gap: 2px; flex: none; align-self: center; align-items: flex-end; height: 12px; } .conf i { width: 4px; border-radius: 1px; background: var(--line); } .conf i.f { background: var(--ink-2); }
@@ -132,14 +141,14 @@
   #whybar textarea:focus { outline: none; border-color: var(--accent); }
   #whybar .compose button { border: 0; border-radius: 12px; padding: 9px 16px; font-weight: 600; background: var(--good); color: var(--on); }
   #go svg { flex: none; } #go circle { fill: none; stroke-width: 5; } #go .bg { stroke: var(--line); } #go .fg { stroke: var(--good); stroke-linecap: round; transition: stroke-dasharray .4s; }
-  #go .txt { flex: 1; min-width: 0; line-height: 1.3; } #go .txt b { display: block; } #go .txt span { color: var(--muted); font-size: 13px; }
+  #go .txt { flex: 1; min-width: 0; line-height: 1.3; } #go .txt b { display: block; }
+  #go .txt span { color: var(--muted); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   #go button { border: 0; border-radius: 12px; padding: 11px 26px; font-weight: 700; font-size: 16px; background: var(--good); color: var(--on); }
   #go button[disabled] { background: var(--idle); cursor: default; }
   @media (max-width: 720px) {
     #whybar .pick { flex-wrap: nowrap; overflow-x: auto; flex: 1 1 100%; order: 3; padding-bottom: 2px; } #whybar .pick button { white-space: nowrap; flex: none; }
     #foot .in { padding-left: 14px; padding-right: 14px; } #go button { padding: 11px 18px; }
-    #board { grid-template-columns: minmax(0, 1fr); } h1 { font-size: 22px; }
-    .strip { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 80%; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x proximity; }
+    h1 { font-size: 22px; }
     .item[draggable=true] { cursor: pointer; }
   }
 </style>
@@ -148,8 +157,8 @@
 <div class="wrap">
   <h1 id="title"></h1>
   <p id="ask"></p>
-  <div id="mix"></div>
-  <section id="unsure"></section>
+  <nav id="mix" aria-label="Lanes"></nav>
+  <section id="needs"></section>
   <div id="tabs"><button data-view="board">Board</button><button data-view="scatter">Impact × effort</button></div>
   <div id="board"></div>
   <div id="scatter" hidden><div id="plot"></div><div id="legend"></div><div id="sel"></div></div>
@@ -166,7 +175,9 @@ const INK = { accent: "var(--accent-ink)", warn: "color-mix(in srgb, var(--warn)
 const ORDER = ["accent", "warn", "idle", "good", "bad"];
 const who = (by) => (by === jelly.person.by ? "You" : jelly.who(by));
 const short = (it) => String(it.ref || it.id).replace(/^#/, "");
-const asksAt = (it) => jelly.person.asks.filter((a) => a.anchor?.selector === `#i-${it.id}` && !a.answer && !a.unasked).length;
+// Asks the agent pinned to an item (`--at "#i-<id>"`). This page draws them on the item.
+const asksOn = (it) => jelly.person.asks.filter((a) => !a.unasked && [`#i-${it.id}`, `#u-${it.id}`].includes(a.anchor?.selector));
+const asksAt = (it) => asksOn(it).filter((a) => !a.answer).length;
 
 // What is only on this screen. Everything else is state.
 let view = "board";   // or "scatter"
@@ -174,6 +185,7 @@ let sel = null;       // the item that is open
 let asked = null;     // the item whose "why did you move it" bar is showing
 let writing = false;  // that bar's text field is open
 let drag = null;      // { item } while a card is being dragged
+const notes = {};     // ask id -> the words typed beside an answer, kept across redraws
 
 const tone = (l, i) => (TONES[l.tone] ? l.tone : ORDER[i % ORDER.length]);
 const lanesOf = (s) => (s.lanes || []).map((l, i) => ({ ...l, c: TONES[tone(l, i)], on: ON[tone(l, i)] || "var(--on)", ink: INK[tone(l, i)] || TONES[tone(l, i)] }));
@@ -206,11 +218,33 @@ function card(it, s, L, opt = {}) {
   const l = L.find((l) => l.id === it.lane) || {}, from = L.find((x) => x.id === it.moved?.from);
   const open = sel === it.id, q = asksAt(it);
   return `<article class="item${open ? " on" : ""}${isUnsure(it, s) ? " unsure" : ""}${it.done ? " done" : ""}" id="${opt.id || `i-${esc(it.id)}`}" data-item="${esc(it.id)}"${opt.still ? "" : ` draggable="true"`} style="--c:${l.c};--c-ink:${l.ink}">
-    <div class="top">${opt.num ? `<span class="num">${opt.num}</span>` : ""}<span class="ref">${esc(it.ref || "")}</span><span class="t">${esc(it.title)}</span>${q ? `<span class="q" title="The agent asks you something here">?</span>` : ""}${confDots(it.confidence)}</div>
+    <div class="top">${opt.num ? `<span class="num">${opt.num}</span>` : ""}<span class="ref">${esc(it.ref || "")}</span><span class="t">${esc(it.title)}</span>${q ? `<span class="q" title="A question for you, at the top of the page">?</span>` : ""}${confDots(it.confidence)}</div>
     <div class="why">${esc(it.reason)}</div>
     ${it.done ? `<span class="tag done">✓ ${esc(it.done.result)}</span>` : ""}
     ${it.moved ? `<span class="tag">${esc(who(it.moved.by))} moved this from ${esc(from?.label || it.moved.from)}</span>` : ""}
     ${open ? detail(it, s, L) : ""}
+  </article>`;
+}
+
+// A question pinned to an item, drawn on it: the options, the agent's pick and why.
+function ask(a) {
+  const opts = a.options || [], rec = opts.find((o) => o.id === a.recommend), pickd = opts.find((o) => o.id === a.answer?.option);
+  return `<div class="qa" data-ask="${esc(a.id)}">
+    <div class="qt">${esc(a.title)}</div>${a.context ? `<div class="ctx">${esc(a.context)}</div>` : ""}
+    ${rec ? `<div class="rec">Recommends <b>${esc(rec.label || rec.id)}</b>${a.why ? `: ${esc(a.why)}` : ""}</div>` : ""}
+    <div class="opts">${opts.map((o) => `<button data-answer="${esc(o.id)}" class="${o.id === a.recommend ? "rec-o" : ""}${pickd === o ? " on" : ""}" title="${esc(o.does || "")}">${esc(o.label || o.id)}</button>`).join("")}</div>
+    ${a.answer ? `<div class="said"><b>${esc(who(a.answer.by))} answered</b>${esc(pickd?.label || a.answer.option || "seen")}${a.answer.text ? `: ${esc(a.answer.text)}` : ""}</div>`
+      : `<div class="note"><input id="note-${esc(a.id)}" data-note="${esc(a.id)}" placeholder="Add a word with your answer (optional)" value="${esc(notes[a.id] || "")}"></div>`}
+  </div>`;
+}
+
+function needCard(it, s, L) {
+  const l = L.find((l) => l.id === it.lane) || {};
+  return `<article class="ucard" id="u-${esc(it.id)}" data-item="${esc(it.id)}" style="--c:${l.c}">
+    <div class="k"><span class="ref">${esc(it.ref || "")}</span> In ${esc(l.label || it.lane)}${it.moved ? ` · ${esc(who(it.moved.by))} moved it here` : ""}</div>
+    <div class="t">${esc(it.title)}</div><div class="why">${esc(it.reason)}</div>
+    ${asksOn(it).map(ask).join("")}
+    ${pick(it, s, L)}
   </article>`;
 }
 
@@ -247,7 +281,8 @@ function render(s) {
   const opened = new Set([...document.querySelectorAll("details[open]")].map((d) => d.id));
   const draft = document.querySelector("#whybar textarea");
   const kept = draft && { value: draft.value, focus: document.activeElement === draft };
-  const at = { y: scrollY, strip: document.querySelector(".strip")?.scrollLeft || 0 };
+  const typing = document.activeElement?.dataset?.note;
+  const at = { y: scrollY };
 
   const L = lanesOf(s), items = s.items || [];
   if (sel && !items.some((i) => i.id === sel)) sel = null;
@@ -255,23 +290,25 @@ function render(s) {
 
   $("title").textContent = s.title || "Triage";
   $("ask").textContent = s.ask || "";
-  $("mix").className = items.length > 40 ? "many" : "";
-  $("mix").innerHTML = L.map((l) => { const mine = items.filter((i) => i.lane === l.id); return `<div class="grp" style="--c:${l.c};--c-on:${l.on}"><b>${esc(l.label)}</b><span>${mine.length}</span>
-    <div class="chips">${mine.map((it) => `<button class="chip${isUnsure(it, s) ? " unsure" : ""}${it.done ? " done" : ""}${sel === it.id ? " on" : ""}" data-item="${esc(it.id)}" data-chip title="${esc(it.title)}">${esc(short(it))}</button>`).join("")}</div></div>`; }).join("");
+  $("mix").innerHTML = L.map((l) => `<button data-goto="${esc(l.id)}" style="--c:${l.c}"><b>${esc(l.label)}</b><span>${items.filter((i) => i.lane === l.id).length}</span>${s.accepted?.[l.id] ? `<span class="ok">✓</span>` : ""}</button>`).join("");
 
-  const unsure = items.filter((i) => isUnsure(i, s)).sort((a, b) => a.confidence - b.confidence);
-  $("unsure").innerHTML = !unsure.length ? "" : `<div class="head"><h2>I was unsure about ${unsure.length === 1 ? "this one" : `these ${unsure.length}`}</h2><span>Tap where each belongs. The rest I am fairly sure of.</span></div>
-    <div class="strip">${unsure.map((it) => { const l = L.find((l) => l.id === it.lane) || {}; return `<article class="ucard" id="u-${esc(it.id)}" data-item="${esc(it.id)}" style="--c:${l.c}">
-      <div class="from"><span class="ref">${esc(it.ref || "")}</span></div><div class="t">${esc(it.title)}</div><div class="why">${esc(it.reason)}</div>${pick(it, s, L)}</article>`; }).join("")}</div>`;
+  // First what needs the person: the agent's guesses, and items it asked about.
+  const unsure = items.filter((i) => isUnsure(i, s));
+  const needs = items.filter((i) => isUnsure(i, s) || asksAt(i)).sort((a, b) => asksAt(b) - asksAt(a) || a.confidence - b.confidence);
+  $("needs").innerHTML = !needs.length ? "" : `<div class="head"><h2>Needs you: ${needs.length}</h2><span>I was unsure where these go${needs.some(asksAt) ? ", or I have a question about them" : ""}. The lists below I am fairly sure of.</span></div>
+    ${needs.map((it) => needCard(it, s, L)).join("")}`;
 
+  // The scatter only when items carry impact and effort.
+  const placed = items.some((i) => i.impact != null && i.effort != null);
+  if (!placed) view = "board";
+  $("tabs").hidden = !placed;
   for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("on", b.dataset.view === view);
   $("board").hidden = view !== "board"; $("scatter").hidden = view !== "scatter";
-  $("board").style.setProperty("--n", L.length);
   // The board stays in the page under the scatter, so questions about an item stay anchored.
   $("board").innerHTML = L.map((l) => {
     const mine = items.filter((i) => i.lane === l.id), ok = s.accepted?.[l.id];
     return `<section class="lane${ok ? " accepted" : ""}" id="lane-${esc(l.id)}" data-lane="${esc(l.id)}" style="--c:${l.c}">
-      <header><b>${esc(l.label)}</b><span class="n">${mine.length}</span><span class="hint">${esc(l.hint || "")}</span>${ok ? `<span class="ok">✓ Sorted</span><button class="undo" data-reopen>undo</button>` : `<button data-accept>Looks right</button>`}</header>
+      <header><b>${esc(l.label)}</b><span class="n">${mine.length}</span><span class="hint">${esc(l.hint || "")}</span><span class="end">${ok ? `<span class="ok">✓ Sorted</span><button class="undo" data-reopen>undo</button>` : `<button data-accept>Looks right</button>`}</span></header>
       <div class="cards">${mine.map((it, i) => card(it, s, L, { num: l.ordered ? i + 1 : 0 })).join("") || `<div class="empty">Nothing here</div>`}</div>
     </section>`;
   }).join("");
@@ -292,8 +329,8 @@ function render(s) {
 
   for (const id of opened) { const d = $(id); if (d) d.open = true; }
   if (kept) { const t = $("why-note"); if (t) { t.value = kept.value; if (kept.focus) t.focus(); } }
+  if (typing) $(`note-${typing}`)?.focus();
   document.documentElement.style.setProperty("--foot", $("foot").offsetHeight + "px");
-  const strip = document.querySelector(".strip"); if (strip) strip.scrollLeft = at.strip;
   scrollTo(0, at.y);
 }
 
@@ -316,6 +353,11 @@ document.addEventListener("click", (e) => {
   if (!b) return;
   const item = b.closest("[data-item]")?.dataset.item, lane = b.closest("[data-lane]")?.dataset.lane;
   if (b.dataset.view) { view = b.dataset.view; return redraw(); }
+  if (b.dataset.goto) return $(`lane-${b.dataset.goto}`)?.scrollIntoView({ behavior: "smooth" });
+  if (b.dataset.answer) {
+    const id = b.closest("[data-ask]").dataset.ask, text = (notes[id] || "").trim();
+    return Promise.resolve(jelly.person.answer(id, text ? { option: b.dataset.answer, text } : { option: b.dataset.answer })).catch(fail);
+  }
   if (b.id === "go-btn") return jelly.do("go").catch(fail);
   if (b.dataset.accept !== undefined) return jelly.do("accept", { lane }).catch(fail);
   if (b.dataset.reopen !== undefined) return jelly.do("reopen", { lane }).catch(fail);
@@ -332,10 +374,6 @@ document.addEventListener("click", (e) => {
     const it = jelly.state.items.find((i) => i.id === item), mates = jelly.state.items.filter((i) => i.lane === it.lane), at = mates.indexOf(it);
     const before = +b.dataset.shift < 0 ? mates[at - 1]?.id : mates[at + 2]?.id ?? null;
     return move(item, it.lane, before);
-  }
-  if (b.dataset.chip !== undefined) {
-    sel = item; redraw();
-    return (view === "scatter" ? $("picked") : $(`i-${item}`))?.scrollIntoView({ block: "center", behavior: "smooth" });
   }
   if (b.matches("button")) return;
   if (b.matches(".ucard")) return; // its buttons are the point
@@ -375,7 +413,9 @@ document.addEventListener("drop", (e) => {
 });
 document.addEventListener("dragend", () => { drag = null; clearMarks(); document.querySelectorAll(".drag").forEach((n) => n.classList.remove("drag")); });
 
+document.addEventListener("input", (e) => { if (e.target.dataset.note) notes[e.target.dataset.note] = e.target.value; });
 document.addEventListener("keydown", (e) => {
+  if (e.target.dataset?.note) return;
   if (e.target.matches("textarea")) {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.target.nextElementSibling.click(); }
     return;

@@ -21,17 +21,30 @@ shares. jelly has no component library on purpose; what it gives
 you is frames, such as the `compare` recipe, that hold your screens and make
 them easy to walk through and act on.
 
+When the product is running, start a mock from its real screen:
+
+```bash
+jelly capture http://localhost:3000/settings --out /tmp/shots --name settings   # settings.png, and settings.html: the page as one file, styles inline, nothing that runs
+```
+
+Read the png to see what is there. Change the HTML to show your proposal and
+use it as a preview, an exhibit or a screen in `compare`, so the person judges
+the change on the screen they know. The page is loaded with no login, and its
+pictures and fonts stay at the product's addresses.
+
 **What is jelly's looks like jelly.** jelly has one stylesheet for its own
 parts: the Comment and Send buttons, the pins, the stack of questions, the jelly
 page, and the frames and tools in the recipes. Raspberry and the blob are
 jelly's, so a person can tell jelly's part from the jellyware at a glance. Use
 it only for what is jelly's:
 
-- A tool you make that is not the person's product (a plan, a review, a board):
-  write `<html class="jy">` and use the tokens, `var(--jy-page)`,
-  `var(--jy-card)`, `var(--jy-ink)`, `var(--jy-muted)`, `var(--jy-line)`,
-  `var(--jy-brand-text)`, `var(--jy-good)`, `var(--jy-warn)`, `var(--jy-bad)`.
-  They follow light and dark by themselves.
+- A page you make that is not the person's product (a plan, a report, a board)
+  has a look of its own: see "What a good jelly is". Raspberry and the blob
+  stay jelly's. When you want jelly's own neutral page, write
+  `<html class="jy">` and use the tokens, `var(--jy-page)`, `var(--jy-card)`,
+  `var(--jy-ink)`, `var(--jy-muted)`, `var(--jy-line)`, `var(--jy-good)`,
+  `var(--jy-warn)`, `var(--jy-bad)`; they follow light and dark by themselves.
+  That is a choice, not the default.
 - A frame around the person's product: put it in a shadow root with
   `<style>${jelly.css}</style>` and build it from `jy-bar`, `jy-chip`,
   `jy-btn`, `jy-action` (the one thing to press), `jy-tag`, `jy-dot` and
@@ -57,6 +70,34 @@ check, each failing line with the command that fixes it. `jelly update` installs
 the latest release and writes this skill again. Read it again afterwards, and
 whenever `jelly hear` says your skill is behind: commands and `window.jelly`
 may have changed.
+
+## What a good jelly is
+
+A jelly is read before it is used. Before you write a view, write one sentence:
+what the person should know or decide after five seconds with it. If you cannot
+write it, you are not ready to draw.
+
+- **Lead with that sentence.** The answer, the outcome or the decision you need
+  is the first thing on the page, in words, and the largest. A title names the
+  page ("Contributor leaderboard"); a lead says what is true ("Two maintainers
+  merge 90% of the pull requests").
+- **Three levels, no more.** The answer. The evidence for it: a few numbers, one
+  chart, one diagram. The detail: tables, logs, the long list, below or folded.
+  At each level one thing is plainly first.
+- **What needs the person sits beside the answer.** An ask or a pick goes where
+  they read first, never at the end of the page.
+- **Show where a picture is shorter.** A diagram for structure, a chart for a
+  trend, a mock for a screen. A table is detail, not an opening.
+- **Give it a look, on purpose.** The project's design when the jelly is about
+  the project (`jelly design`). Otherwise choose: a typeface, a type scale with
+  clear steps (the lead at least twice the body size), one accent, room around
+  the first thing. A page of equal cards in muted grey is what you get by not
+  choosing.
+- **Clear before impressive.** A handsome page that hides the answer fails the
+  same way as a plain one.
+
+Then read it as the person will: `jelly look`, open the png, and say what you
+take from it at a glance. If that is not your sentence, change the page.
 
 ## Make a jelly
 
@@ -132,6 +173,7 @@ with nothing left to close, closes the full view.
 jelly look plan                     # desktop + phone, light + dark: outline, problems, one side-by-side png
 jelly try plan --click "#add" --type "#title=Tea" --press "#title=Enter"   # use it; nothing is saved
 jelly look plan --compare v12       # what your change did since v12; --save NAME keeps a version longer
+jelly look plan --at "#chart"       # the close look: a png of that part alone at full size, wherever it is on the page
 jelly look plan --text              # one width, no screenshot; --width 390 for one width with a png
 jelly look plan --poster            # save a screenshot as the jelly page's thumbnail
 jelly show plan                    # only when they ask to see it: opens it full size on every jelly page they have open
@@ -146,7 +188,11 @@ them as a notification: say the jelly's name in your reply and let them open it.
 `jelly show` with no name closes the one that is open.
 
 Run `jelly look` before you focus a jelly or ask about it, read its png, and fix
-every `error` and `!` line. Problems come with a selector you can paste into
+every `error` and `!` line. A png of a long page reaches you scaled down, too
+small to judge type or a diagram by: look at the part you are judging with
+`--at`. The `reads` line says how many words and pictures the first screen and
+the whole page hold, and the smallest text: nothing to fix by itself, but a
+first screen of 300 words and no picture is rarely what you meant. Problems come with a selector you can paste into
 `try` and `--at`. A `failed` line means that part of the page was not checked
 (the browser did not finish): look again, and report it if it keeps failing.
 With `--json`, every one of these lines is in `problems`, so an empty
@@ -208,8 +254,15 @@ Make every preview real and different; each runs live in a sandbox. Each answer
 event names its question (`args.title`), round (`args.group`, e.g. `round-1`),
 `args.option` and `args.text`. An answer in words such as "none of these" means
 ask a better round. Asking the same name again starts a new round and withdraws
-open questions. When you acted on the answers: `jelly do sharing applied
+the questions earlier rounds left open. When you acted on the answers: `jelly do sharing applied
 '{"note":"Built in 3f2a1c"}'`.
+
+The same spec on a jelly you made keeps its view: `jelly ask plan --spec
+round.json` only adds the round's asks, each pinned to `#q-<question id>`, and
+your view draws them (`data-ask`) with everything an option carries: `a.options[i].preview`,
+`gains`, `costs`, `effort`. Use it when the questions belong inside a jelly, such
+as a plan that asks in rounds and keeps what was decided. An ask you added with
+`jelly ask plan "…"` stays through new rounds.
 
 ## Hear the person
 

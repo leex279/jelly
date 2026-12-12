@@ -503,6 +503,17 @@ snapshot the page sent; only the png is missing. `--compare` reports nothing
 as new or fixed unless all four of its renders sent a snapshot, and its
 `new_problems` and `fixed_problems` are then null.
 
+## Capturing a page
+
+`jelly capture ADDRESS --out DIR` is all on the CLI side: the CLI starts the
+browser itself with the driver `jelly look` uses (`look::capture`), so the page
+is loaded from the agent's machine, where the product runs, and the daemon
+gains no route that fetches an address. It writes a png of the whole page (a
+screenshot cut to the root element) and the page as one HTML file, made by
+`assets/capture.js` in the loaded page: stylesheets inline, addresses whole,
+and scripts, event attributes and `javascript:` links removed, so the file
+runs nothing wherever it is opened. Only http and https addresses are loaded.
+
 ## Upgrading a home
 
 jelly keeps no compatibility paths: a daemon reads only the current shape of a
