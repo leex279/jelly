@@ -145,6 +145,35 @@ Run `jelly` from the person's repo. A jelly belongs to the project you make it
 in, its full name is `project:name`, and `hear`, `ls` and `waiting` show the
 project you run them from. `jelly --help` lists every command.
 
+## Household profiles
+
+On a trusted shared daemon, select a profile on each person's computer. The
+first registration enables household mode. Use the same fork build for the
+daemon and clients. Older clients and direct API requests can still write
+without prompting. Profiles are labels, not passwords or access controls.
+
+```sh
+jelly identity Alex                  # register once or select an existing profile
+jelly identity                       # show the active profile and household
+jelly owner shopping                 # creator, current owner and last editor
+jelly owner shopping --household     # both can edit it
+jelly owner shopping --set Sam       # transfer to an existing profile
+jelly duplicate shopping my-list     # new jelly in the same project
+```
+
+Choose the same profile in your browser. The browser remembers its own choice.
+**Manage household** lets you add profiles or assign older jellies in bulk.
+Use a jelly's **More** menu to change its owner or make a copy. Copies start
+with the same view, verbs, state and files, and fresh history. They have no
+template link, questions, comments, feeds or live shares.
+
+For edits to someone else's jelly or an unassigned jelly, the CLI stops with
+exit code 3 and a JSON request on stderr. It also checks transfers, deletes
+and replacements. Review the listed targets before repeating the command with
+`--task TASK --confirm CODE` from the request. Repeat `--confirm` per target.
+Use that pair only for the current task. No consent is saved. The CLI cannot
+observe a conversation ending, so discard the pair when that request ends.
+
 ## How it works
 
 A local daemon holds every jelly and serves them on 127.0.0.1 only, without

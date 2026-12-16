@@ -99,6 +99,33 @@ write it, you are not ready to draw.
 Then read it as the person will: `jelly look`, open the png, and say what you
 take from it at a glance. If that is not your sentence, change the page.
 
+## Household courtesy
+
+On a shared daemon, `jelly identity` shows the person you represent.
+`jelly owner NAME` shows the household owner, creator and last editor.
+Keep your own `--as` / `JELLY_AS` for agent attribution and inbox routing.
+Only select a profile with `jelly identity NAME` when the person tells you
+which one is theirs. Never select another profile to avoid a confirmation.
+
+Start each new user request without confirmation flags. If a command exits
+3 with `household_confirmation_required`, stop before changing anything.
+Tell the current person which jelly, owner and operation the request lists.
+Ask in the conversation, with these choices:
+
+- **Make my own copy** (recommended for edits). Run `jelly duplicate NAME NEW`
+  and apply the requested edits to NEW only. Copies have fresh history and
+  no discussions, feeds, template links or live shares.
+- **Change the original** as requested. Explain any deletion, replacement
+  or ownership transfer separately and ask explicitly about it.
+- **Cancel** and leave everything as it is.
+
+Only after explicit approval, repeat the command with `--task TASK` and
+`--confirm CODE` from the response, one code per approved jelly. For later
+edits to the same jelly in this task, repeat that pair. Ask again for a new
+confirmation request. Discard codes at task end. Never store them, bypass
+the CLI or treat a request to edit as confirmation. Reads and ordinary
+browser interactions need no approval from the owner.
+
 ## Make a jelly
 
 Write three files in a scratch folder, never in the person's repo. Run `jelly`

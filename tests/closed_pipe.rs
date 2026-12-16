@@ -131,6 +131,11 @@ impl Fixture {
             }
         }
     }
+    fn single_user(&self) {
+        let mut req = self.request();
+        assert_eq!((&*req.method, &*req.path), ("GET", "/api/household"));
+        req.reply(r#"{"members":[]}"#);
+    }
     fn no_request(&self) {
         assert!(
             matches!(self.listener.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock)
@@ -204,6 +209,7 @@ fn creation_and_asset_uploads_finish_before_output() {
                 cmd.stdout(closed_pipe());
             }
             let mut child = spawn(&mut cmd);
+            fixture.single_user();
             if new {
                 let mut req = fixture.request();
                 assert_eq!((&*req.method, &*req.path), ("POST", "/api/jellies"));
@@ -280,6 +286,7 @@ fn dev_stops_before_watching_or_after_a_complete_reshape() {
     std::fs::write(&view, "after").unwrap();
     file.set_modified(std::time::SystemTime::now() + Duration::from_secs(2))
         .unwrap();
+    fixture.single_user();
     let mut req = fixture.request();
     assert_eq!(
         (&*req.method, &*req.path),
@@ -378,6 +385,7 @@ fn replay_wait_and_spec_ask_exit_quietly_with_a_closed_reader() {
         let mut args = vec!["ask", "probe:x", "--spec", spec.path().to_str().unwrap()];
         if json { args.push("--json"); }
         let mut child = spawn(command(&fixture.url, &args).stdout(closed_pipe()));
+        fixture.single_user();
         let mut req = fixture.request();
         assert_eq!((&*req.method, &*req.path), ("POST", "/api/jellies/probe:x/asks/round"));
         req.reply(r#"{"jelly":"probe:x","seq":3,"state":{"round":1}}"#);

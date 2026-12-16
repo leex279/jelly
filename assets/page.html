@@ -219,9 +219,34 @@
     .factions { grid-column: 1 / -1; flex-wrap: wrap; gap: 8px; }
   }
   @media (prefers-reduced-motion: reduce) { .logo, .logo .eyes, #toast i, .full { animation: none !important; } }
+  .owners,.people,#house footer { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:18px }
+  .owners button,.people button { display:flex; align-items:center; gap:6px; min-height:34px; padding:5px 10px; border:1px solid var(--line); background:var(--card); border-radius:20px; cursor:pointer; overflow-wrap:anywhere }
+  .owners button[aria-pressed=true],.owners button:hover { color:var(--brand-soft-ink); background:var(--brand-soft); border-color:var(--brand) }
+  #manage { margin-left:auto }
+  #startHousehold { margin-top:18px }
+  .avatar { display:inline-grid; place-items:center; font:600 11px/1 var(--jy-font); background:var(--jy-soft); color:var(--ink); width:21px; height:21px; border-radius:50%; vertical-align:middle; font-style:normal }
+  .avatar.tone0 { background:var(--brand-soft); color:var(--brand-soft-ink) }
+  .avatar.tone1 { background:var(--jy-good-soft); color:var(--jy-good) }
+  .avatar.tone2 { background:var(--sun); color:var(--sun-ink) }
+  .row .open:has(.credit) { flex-wrap:wrap; gap:4px 10px }
+  .row .open:has(.credit) span { flex:1 }
+  .credit { font-size:12px; color:var(--muted); line-height:22px; overflow-wrap:anywhere; flex-basis:100% }
+  .credit .avatar { margin-right:4px }
+  #house { width:min(420px,94vw); background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:16px; box-shadow:0 12px 50px var(--shadow); padding:22px; overflow-wrap:anywhere }
+  #house::backdrop { background:color-mix(in srgb,var(--ink) 32%, transparent) }
+  #house h2 { font-size:20px; margin:0 }
+  #house p { color:var(--muted); font-size:14px }
+  #house label { display:block; margin-top:14px; font-weight:600 }
+  #house :is(input:not([type=checkbox]),select) { width:100%; margin-top:6px; padding:9px; border-radius:8px; border:1px solid var(--line-2); background:var(--page); font:inherit; color:inherit }
+  #house footer { margin:20px 0 0; justify-content:flex-end }
+  #house [type=submit] { background:var(--jy-action); color:var(--jy-action-ink) }
+  #house [role=alert] { color:var(--jy-bad) }
+  .top #me { max-width:32vw; overflow:hidden; text-overflow:ellipsis }
+  @media(max-width:600px) { #manage { margin-left:0 } .top:has(#me .avatar) .find { min-width:38px } .owners button { min-height:40px } }
 </style>
 </head>
 <body>
+<dialog id="house" aria-label="Household"></dialog>
 <div class="app" id="app">
   <div class="top">
     <a class="home" href="/" title="Every jelly" aria-label="Every jelly"><svg class="logo" id="logo" width="28" height="28" viewBox="0 0 40 40" aria-label="jelly"><defs><radialGradient id="lg" cx="35%" cy="30%"><stop offset="0" stop-color="#ffb3cf"/><stop offset=".55" stop-color="#ff4f8b"/><stop offset="1" stop-color="#d81b60"/></radialGradient></defs><path d="M8 30 C4 22 6 10 20 9 C34 10 36 22 32 30 C29 35 11 35 8 30Z" fill="url(#lg)"/><ellipse cx="15" cy="16" rx="4" ry="2.4" fill="#fff" opacity=".7"/><g class="eyes"><circle cx="16" cy="24" r="1.7" fill="#3b0a1e"/><circle cx="24" cy="24" r="1.7" fill="#3b0a1e"/></g><path class="mouth" d="M18 27.5 Q20 29.3 22 27.5" stroke="#3b0a1e" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg><b class="word">jelly</b></a><span class="dot" id="live" title="Connected"></span>
@@ -296,9 +321,10 @@
   const shared = (n) => shares.some((s) => s.jelly === n);
   const byChange = (a, b) => b.updated_ms - a.updated_ms;
   const inScope = (j) => !PROJECT || j.project === PROJECT;
-  const matches = (j) => ui.q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => `${j.name} ${j.about || ""}`.toLowerCase().includes(w));
+  const ownerMatches = j => !ownerFilter || (j.household?.owner || "unassigned") === ownerFilter;
+  const matches = (j) => ownerMatches(j) && ui.q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => `${j.name} ${j.about || ""}`.toLowerCase().includes(w));
   // The order `n` walks: what waits on the person, the one that changed last first.
-  const waiting = () => jellies.filter((j) => inScope(j) && waits(j) && !removing.has(j.name)).sort(byChange);
+  const waiting = () => jellies.filter((j) => inScope(j) && ownerMatches(j) && waits(j) && !removing.has(j.name)).sort(byChange);
 
   // What the person has looked at, per jelly version, kept in the page's own state.
   const seenVersion = (n) => jelly.state.seen?.[n] || 0;
@@ -327,11 +353,100 @@
 
   // One jelly on one line. `sec` keeps ids apart where a jelly shows in two
   // sections; `chip` names its project where the section mixes projects.
+  let members = [], ownerFilter = "";
+  const me = () => members.includes(jelly.person.name) ? jelly.person.name : "";
+  const ownerName = name => name === "household" ? "Household" : name || "Unassigned";
+  function avatar(name) {
+    const initials = name === "household" ? "⌂" : name ? name.split(/\s+/).slice(0,2).map(s => [...s][0]).join("").toUpperCase() : "?";
+    return `<i class="avatar tone${members.indexOf(name) % 3}" aria-hidden="true">${esc(initials)}</i>`;
+  }
+  function attribution(j) {
+    if (!members.length) return "";
+    const { owner, creator, editor } = j.household || {};
+    const label = `Owner · ${ownerName(owner)} / Created by ${creator || "unknown"} / Last edited by ${editor || "unknown"}`;
+    return `<small class="credit" aria-label="${esc(label)}" title="${esc(label)}">${avatar(owner)} ${owner ? "Owner · " : ""}${esc(ownerName(owner))}${creator && creator !== owner ? ` · Created by ${esc(creator)}` : ""}${editor ? ` · Last edited by ${esc(editor)}` : ""}</small>`;
+  }
+  function filters() {
+    if (!members.length) return '<button class="btn quiet" id="startHousehold">Set up household</button>';
+    const choices = ["", ...members, "household", "unassigned"];
+    return `<nav class="owners" aria-label="Filter by owner">${choices.map(n =>
+      `<button data-owner="${esc(n)}" aria-pressed="${ownerFilter === n}">${n ? avatar(n === "unassigned" ? null : n) : ""}${!n ? "All" : n === me() ? "Mine" : esc(ownerName(n === "unassigned" ? null : n))}</button>`
+    ).join("")}<button id="manage">Manage household</button></nav>`;
+  }
+  function panel(title, content, submit, action) {
+    const dialog = $("house");
+    dialog.innerHTML = `<form><h2>${esc(title)}</h2>${content}<p role="alert"></p>
+      <footer><button class="btn" type="button" id="dismiss">Cancel</button><button class="btn" type="submit">${esc(submit)}</button></footer></form>`;
+    if (!dialog.open) dialog.showModal();
+    $("dismiss").onclick = () => dialog.close();
+    dialog.querySelector("form").onsubmit = async e => {
+      e.preventDefault();
+      const button = e.submitter || dialog.querySelector("[type=submit]");
+      button.disabled = true;
+      try {
+        await action(new FormData(e.target));
+        dialog.close();
+        await refresh();
+      } catch (error) {
+        dialog.querySelector("[role=alert]").textContent = error.message;
+      } finally { button.disabled = false; }
+    };
+  }
+  async function householdPost(url, data) {
+    const r = await fetch(url, {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({...data,by:jelly.person.by})});
+    if (!r.ok) throw new Error((await r.json()).error || "Could not save your change.");
+  }
+  function profiles() {
+    const unassigned = jellies.filter(j => inScope(j) && !j.household?.owner);
+    panel("Household profiles", `
+      <p>${members.length ? "Select who is using this browser. Set your agent separately with jelly identity NAME." : "Adding the first profile enables household mode. Each computer then needs a profile for agent edits."}</p>
+      <div class="people">${members.map(n=>`<button type="button" data-profile="${esc(n)}" class="btn">${avatar(n)} ${esc(n)}${n === me() ? " ✓" : ""}</button>`).join("")}</div>
+      ${unassigned.length && me() ? `<button type="button" class="btn" id="bulk">Assign unassigned jellies (${unassigned.length})</button>` : ""}
+      <label>New profile name<input name="member" required maxlength="40" autocomplete="off"></label>`,
+      "Add and select", async data => {
+        const name = data.get("member").trim().replace(/\s+/g," ");
+        await householdPost("/api/household",{name});
+        jelly.person.name = name;
+        ownerFilter = "";
+      });
+    $("house").querySelectorAll("[data-profile]").forEach(b=>b.onclick=()=>{
+      jelly.person.name = b.dataset.profile;
+      ownerFilter = "";
+      $("house").close();
+      drawMe(); render();
+    });
+    if ($("bulk")) $("bulk").onclick = () => transfer(unassigned, true);
+  }
+  function transfer(items, bulk = false) {
+    if (!me()) return profiles();
+    panel(bulk ? "Assign existing jellies" : "Change owner",
+      `<p>You can both keep editing. Original creator details stay unchanged.</p>
+       ${bulk ? items.map((j,i)=>`<label class="choice"><input type="checkbox" name="items" value="${i}"> ${esc(j.name)}</label>`).join("") :
+       `<p><b>${esc(items[0].name)}</b> · ${esc(ownerName(items[0].household?.owner))}</p>`}
+       <label>New owner<select name="owner">${[...members,"household"].map(n=>`<option value="${esc(n)}">${esc(ownerName(n))}</option>`).join("")}</select></label>`,
+      "Confirm ownership", async data => {
+        const chosen = bulk ? data.getAll("items").map(i=>items[i]) : items;
+        if (!chosen.length) throw new Error("Select at least one jelly.");
+        for (const j of chosen) {
+          await householdPost(`/api/jellies/${enc(j.name)}/owner`,{owner:data.get("owner"),ownership_seq:j.household?.ownership_seq || 0});
+        }
+      });
+  }
+  function duplicate(j) {
+    if (!me()) return profiles();
+    panel("Make my own copy",`<p>Copy the view, state, verbs and assets into your own jelly. Comments, questions, history, feeds and sharing links stay with the original.</p>
+      <label>New name<input name="copy" pattern="[a-z0-9_\\-]{1,64}" required maxlength="64" value="${esc(tail(j.name).slice(0,59))}-copy"></label>`,"Duplicate",async data=>{
+      const name = (j.project ? j.project + ":" : "") + data.get("copy");
+      await householdPost(`/api/jellies/${enc(j.name)}/duplicate`,{name});
+      ownerFilter = ""; $("q").value = ui.q = "";
+      say("Created " + name);
+    });
+  }
   function row(j, sec, chip) {
     const f = freshness(j);
     return `<div class="row${j.archived ? " arch" : ""}" data-name="${esc(j.name)}" id="${sec}-${slug(j.name)}">
       <i class="fresh ${f}"${f ? ` title="${f === "new" ? "New to you" : "Changed since you looked"}"` : ""}></i>
-      <button class="open" title="${esc(j.name)}"><b>${esc(tail(j.name))}</b><span>${esc(j.about || "")}</span></button>
+      <button class="open" title="${esc(j.name)}"><b>${esc(tail(j.name))}</b><span>${esc(j.about || "")}</span>${attribution(j)}</button>
       ${COPY}${tags(j)}${chip && j.project ? `<a class="chip" href="/p/${enc(j.project)}">${esc(j.project)}</a>` : ""}<span class="when">${ago(j.updated_ms)}</span>
       <button class="dots" data-act="menu" aria-haspopup="menu" aria-label="More for ${esc(tail(j.name))}">···</button></div>`;
   }
@@ -392,11 +507,13 @@
     for (const p of PROJECT ? [PROJECT] : [...names, ""]) {
       const list = found.filter((j) => j.project === p).sort(byChange);
       // While finding, a project with no match says nothing; an empty project shows so it can be filled or removed.
-      if (list.length || (p && !ui.q)) html += projectSection(p, list);
+      if (list.length || (p && !ui.q && !ownerFilter)) html += projectSection(p, list);
     }
+    if (!html && ownerFilter) html = '<div class="empty">No jellies match this owner and search.</div>';
     if (!html) html = ui.q ? `<div class="empty"><b>Nothing matches “${esc(ui.q)}”</b>It looks in names and in what each jelly is for.</div>`
       : `<div class="empty"><b>No jellies yet</b>Agents put things here as they work. Ask one to show you something, or run <code>jelly ask</code>.</div>`;
 
+    html = members.length ? filters() + html : html + filters();
     // Rows are plain markup, so a redraw is cheap; skipping an unchanged one keeps focus and the hover preview still.
     for (const [key, next] of [["rail", rail], ["list", html]]) {
       if (drawn[key] === next) continue;
@@ -466,7 +583,7 @@
     if (!j || removing.has(full)) return follow();
     $("ftitle").textContent = j.about || j.name;
     $("fask").innerHTML = askButton(j);
-    $("fmeta").innerHTML = `<code>${esc(j.name)}</code>${COPY}<span>by ${esc(who(j.made_by))}</span><span>v${j.version}</span><span>${ago(j.updated_ms)}</span>${tags(j, true)}`;
+    $("fmeta").innerHTML = `<code>${esc(j.name)}</code>${COPY}${attribution(j) || `<span>by ${esc(who(j.made_by))}</span>`}<span>v${j.version}</span><span>${ago(j.updated_ms)}</span>${tags(j, true)}`;
     $("fkeep").textContent = j.archived ? "Restore" : j.kept ? "Stop keeping" : "Keep";
   }
   function closeFull() {
@@ -773,6 +890,7 @@
     const others = [...new Set([...projects.map((p) => p.name), ...jellies.map((x) => x.project)])].filter((p) => p && p !== j.project).sort();
     m.innerHTML = `<div class="mh">${esc(j.name)}</div>
       <button role="menuitem" data-m="keep">${j.archived ? "Restore" : j.kept ? "Stop keeping" : "Keep"}</button>
+      ${members.length ? '<button role="menuitem" data-m="owner">Change owner</button><button role="menuitem" data-m="duplicate">Make my own copy</button>' : ""}
       <button role="menuitem" class="bad" data-m="remove">Remove</button>
       ${others.length ? `<div class="ms">Move to</div>${others.map((p) => `<button role="menuitem" data-m="move" data-p="${esc(p)}">${esc(p)}</button>`).join("")}` : ""}`;
     m.hidden = false;
@@ -791,6 +909,8 @@
     if (!b) return;
     const name = menuFor;
     closeMenu();
+    if (b.dataset.m === "owner") transfer([byName(name)]);
+    if (b.dataset.m === "duplicate") duplicate(byName(name));
     if (b.dataset.m === "keep") keep(name);
     if (b.dataset.m === "remove") remove(name);
     if (b.dataset.m === "move") act(`/api/jellies/${enc(name)}/move`, { project: b.dataset.p });
@@ -850,6 +970,8 @@
 
   $("list").addEventListener("click", async (e) => {
     const t = (sel) => e.target.closest(sel);
+    if (t("#manage, #startHousehold")) return profiles();
+    if (t("[data-owner]")) { ownerFilter = t("[data-owner]").dataset.owner; return render(); }
     if (t("[data-arch]")) { ui.archived.add(t("[data-arch]").dataset.arch); return render(); }
     if (t("[data-rmproject]")) { const p = t("[data-rmproject]").dataset.rmproject; if (await act(projectAt(p), null, "DELETE")) { if (PROJECT === p) location.href = "/"; else refresh(); } return; }
     if (t("#shared")) return shareClick(e);
@@ -894,6 +1016,7 @@
     return false;
   }
   addEventListener("keydown", (e) => {
+    if ($("house").open) return;
     if (e.key === "Escape" && ask) return closeAsk();
     if (e.key === "Escape" && e.target === $("q")) { $("q").value = ui.q = ""; $("q").blur(); return render(); }
     if (e.target.closest("input, textarea, select") || e.target.isContentEditable || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -906,7 +1029,10 @@
   let lastWaiting = null;
   async function refresh() {
     const json = (url) => fetch(url).then((r) => r.json());
-    [jellies, projects, openAsks] = await Promise.all([json("/api/jellies"), json("/api/projects"), json(`/api/asks?project=${enc(PROJECT || "")}`)]);
+    let household;
+    [household, jellies, projects, openAsks] = await Promise.all([json("/api/household"), json("/api/jellies"), json("/api/projects"), json(`/api/asks?project=${enc(PROJECT || "")}`)]);
+    members = household.members;
+    drawMe();
     jellies = jellies.filter((j) => j.name !== "page");
     render();
     if (full) renderFull();
@@ -944,6 +1070,7 @@
   let pending = null, burstAt = 0;
   jelly.events((ev) => {
     $("live").classList.add("live");
+    if (ev.kind === "identity") return refresh();
     if (ev.jelly === "page") {
       // An agent's `jelly show` puts that jelly up on every open jelly page, once;
       // with no name it closes the one that is open. The person's own opening
@@ -1034,9 +1161,15 @@
   });
   checkRelease();
   // Unnamed, everything this browser does is "person", as it always was.
-  const drawMe = () => { $("me").textContent = jelly.person.name ? `You: ${jelly.person.name}` : "Set your name"; };
+  const drawMe = () => {
+    if (members.length) {
+      $("me").innerHTML = me() ? avatar(me()) + " " + esc(me()) : "Select profile";
+      return;
+    }
+    $("me").textContent = jelly.person.name ? `You: ${jelly.person.name}` : "Set your name"; };
   // The name is typed in place of the button: Enter or leaving the field keeps it, Esc does not.
   $("me").onclick = () => {
+    if (members.length) return profiles();
     const me = $("me"), field = document.createElement("input");
     field.className = "me";
     field.value = jelly.person.name || "";

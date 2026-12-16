@@ -42,8 +42,16 @@ pub fn full_name(name: &str, project: &str) -> String {
     if name.contains(':') || name == PAGE || project.is_empty() { name.into() } else { format!("{project}:{name}") }
 }
 
+mod household;
+pub use household::{Household, MEMBER};
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Jelly {
+    #[serde(default, skip_serializing_if = "Household::empty")]
+    pub household: Household,
+    /// Local profile registry lives on the internal page only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub members: Vec<String>,
     pub name: String,
     pub view: String,
     pub verbs: String,
@@ -364,6 +372,8 @@ impl InboxCursor {
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Event {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member: Option<String>,
     pub seq: u64,
     pub at_ms: u64,
     pub jelly: String,
@@ -442,6 +452,8 @@ pub struct MirroredDoc {
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
 pub enum EventKind {
+    Owner,
+    Identity,
     Make,
     Do,
     Shape,
@@ -582,6 +594,8 @@ impl Event {
                 Some(n) => format!("caught up from the relay: {} on the shared jelly {} not heard one by one (the relay keeps a week of them); `jelly state {}` has the jelly as it is now, and `jelly look {}` what people did",
                     if n == 1 { "1 change".into() } else { format!("{n} changes") }, if n == 1 { "was" } else { "were" }, self.jelly, self.jelly),
             },
+            EventKind::Owner => "changed household ownership".into(),
+            EventKind::Identity => "registered a household profile".into(),
             EventKind::Unknown => format!("made {} of a kind this jelly does not know; `jelly update`, and `jelly state {}` has the jelly as it is now",
                 if times > 1 { format!("{times} changes") } else { "a change".into() }, self.jelly),
             EventKind::Lock => format!("the PIN locked after {} wrong tries, so nobody new can join and its room is over; people already in keep their links. `jelly share {} --pin` makes a new one",
@@ -756,6 +770,8 @@ impl Store {
         verbs::check(&verbs_src).map_err(Error::Invalid)?;
         let kept = self.jellies.get(name).is_some_and(|e| e.jelly.kept);
         let jelly = Jelly {
+            members: self.jellies.get(name).map(|e| e.jelly.members.clone()).unwrap_or_default(),
+            household: self.jellies.get(name).map(|e| e.jelly.household.clone()).unwrap_or_default(),
             name: name.into(),
             view,
             verbs: verbs_src,
@@ -977,12 +993,14 @@ impl Store {
     /// Moves a jelly to another project ("" for none). Its id changes from
     /// `old:name` to `new:name`; assets move with it.
     pub fn set_project(&mut self, name: &str, project: &str, by: &str) -> Result<Event, Error> {
+        if name == PAGE { return Err(Error::Invalid("the jelly page cannot move".into())); }
         let short = name.split_once(':').map_or(name, |(_, n)| n);
         let id = if project.is_empty() { short.to_string() } else { format!("{project}:{short}") };
         valid_name(&id)?;
         if id == name {
             return Err(Error::Invalid(format!("{name} is already in that project")));
         }
+        if id == PAGE { return Err(Error::Invalid("the jelly page is internal".into())); }
         if self.jellies.contains_key(&id) {
             return Err(Error::Exists(id));
         }
@@ -1552,11 +1570,23 @@ impl Store {
         previous: Option<Entry>,
     ) -> Result<Event, Error> {
         let quiet = std::mem::take(&mut self.quiet);
+        let member = self.member(by);
+        let household_mode = !self.members().is_empty();
         let entry = self.jellies.get_mut(name).expect("caller checked");
+        if name != PAGE && household_mode {
+            let h = &mut entry.jelly.household;
+            if kind == EventKind::Make && previous.is_none() {
+                h.creator = member.clone();
+                h.owner = member.clone();
+            }
+            if matches!(kind, EventKind::Make | EventKind::Shape | EventKind::Set | EventKind::Do | EventKind::Undo | EventKind::Asset) && by != FEED {
+                h.editor = member;
+            }
+        }
         // A feed keeps data fresh; it does not count as someone using the jelly,
         // so a fed jelly nobody opens still goes quiet and is archived.
         let fed = by == FEED;
-        if !fed {
+        if !fed && kind != EventKind::Owner {
             entry.jelly.updated_ms = now_ms();
         }
         // A shared jelly's relay keeps its count; anywhere else it is counted here.
@@ -1566,7 +1596,7 @@ impl Store {
             None if counts_toward_send(kind, by, quiet) => entry.jelly.unsent += 1,
             None => {}
         }
-        if kind != EventKind::Archive && !fed {
+        if !matches!(kind, EventKind::Archive | EventKind::Owner) && !fed {
             entry.jelly.archived = false;
         }
         let bytes = serde_json::to_vec(entry).expect("a jelly serializes");
@@ -1602,6 +1632,7 @@ impl Store {
     fn event(&mut self, j: &Jelly, kind: EventKind, by: &str, verb: Option<String>, args: Option<Value>, changed: Vec<String>) -> Event {
         self.seq += 1;
         Event {
+            member: self.member(by),
             seq: self.seq,
             at_ms: self.at_ms.take().unwrap_or_else(now_ms),
             jelly: j.name.clone(),
@@ -3089,18 +3120,25 @@ mod tests {
     #[test]
     fn quiet_jellies_archive_and_come_back_on_change() {
         let (_d, mut s) = store();
+        s.make(PAGE, "".into(), VERBS.into(), json!({}), "jelly", false, "", "").unwrap();
+        s.register("Alex", "agent").unwrap();
         s.make("old", "".into(), VERBS.into(), json!({"labels": {}}), "agent", false, "", "").unwrap();
         s.make("kept", "".into(), VERBS.into(), json!({}), "agent", false, "", "").unwrap();
         s.keep("kept", true, "person").unwrap();
         s.make("asked", "".into(), VERBS.into(), json!({}), "agent", false, "", "").unwrap();
         s.comment("asked", json!({}), "why?", "person").unwrap();
+        // A sweep needs a strictly earlier timestamp even on a fast filesystem.
+        s.entry("old").unwrap().jelly.updated_ms -= 1;
         let old = s.get("old").unwrap();
         assert_eq!(old.archives_ms(1000), Some(old.updated_ms + 1000), "the page says when, by the rule the sweep uses");
         assert_eq!(s.get("kept").unwrap().archives_ms(1000), None);
         assert_eq!(s.get("asked").unwrap().archives_ms(1000), None);
         let swept: Vec<String> = s.sweep(0).into_iter().map(|e| e.jelly).collect();
         assert_eq!(swept, ["old"], "kept and open-comment jellies stay");
-        assert!(s.get("old").unwrap().archived);
+        let archived_at = s.get("old").unwrap().updated_ms;
+        s.owner("old", "Alex".into(), "person:Alex", 0).unwrap();
+        assert!(s.get("old").unwrap().archived, "assigning an owner does not restore an archive");
+        assert_eq!(s.get("old").unwrap().updated_ms, archived_at);
         assert!(s.forgotten(60_000).is_empty(), "archived just now, so it stays for a while");
         std::thread::sleep(std::time::Duration::from_millis(2));
         assert_eq!(s.forgotten(0), ["old"], "only archived jellies are ever forgotten");

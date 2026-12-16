@@ -27,6 +27,7 @@ mod ask;
 mod export;
 mod feed;
 mod hear;
+mod household;
 mod look;
 pub(crate) use look::capture;
 mod share;
@@ -245,7 +246,8 @@ async fn apply(app: &Shared, name: &str, change: Change) -> Result<Json<Event>, 
         None => match change {
             Change { by, op: Op::Do { verb, args, source, quiet } } => {
                 let (app, name) = (app.clone(), name.to_string());
-                tokio::task::spawn_blocking(move || app.do_verb(&name, &verb, args, &by, source, quiet)).await
+                let member = crate::store::MEMBER.try_with(Clone::clone).unwrap_or_default();
+                tokio::task::spawn_blocking(move || crate::store::MEMBER.sync_scope(member, || app.do_verb(&name, &verb, args, &by, source, quiet))).await
                     .map_err(|e| ApiError::Internal(format!("the verb call did not finish: {e}")))?
             }
             change => app.change(|s| change.apply(s, name)),
@@ -326,6 +328,9 @@ fn router(app: Shared) -> Router {
         .route("/api/events", get(events))
         .route("/api/wait", get(wait))
         .route("/api/ws", get(ws))
+        .route("/api/household", get(household::profiles).post(household::register))
+        .route("/api/jellies/{name}/owner", post(household::owner))
+        .route("/api/jellies/{name}/duplicate", post(household::duplicate))
         .route("/api/jellies", get(list).post(create))
         .route("/api/jellies/{name}", get(show).delete(remove))
         .route("/api/jellies/{name}/state", get(state))
@@ -410,7 +415,9 @@ async fn local_only(State(home): State<std::path::PathBuf>, req: axum::extract::
     if !allowed {
         return (StatusCode::FORBIDDEN, "jelly accepts requests from this machine only, or at the address `jelly trust` names").into_response();
     }
-    let mut resp = next.run(req).await;
+    let member = req.headers().get("x-jelly-member").and_then(|v| v.to_str().ok())
+        .and_then(|s| url::form_urlencoded::parse(s.as_bytes()).next().map(|(name,_)| name.into_owned())).unwrap_or_default();
+    let mut resp = crate::store::MEMBER.scope(member, next.run(req)).await;
     resp.headers_mut().insert(header::CONTENT_SECURITY_POLICY, axum::http::HeaderValue::from_static("frame-ancestors 'self'"));
     resp
 }
@@ -492,7 +499,7 @@ async fn list(State(app): State<Shared>) -> Json<Value> {
         .filter(|j| j.name != PAGE)
         .map(|j| json!({
             "name": j.name, "version": j.version, "view_rev": j.view_rev,
-            "kept": j.kept, "made_by": j.made_by, "owner": j.owner(), "updated_ms": j.updated_ms, "about": j.about, "project": j.project(), "archived": j.archived,
+            "household": j.household, "kept": j.kept, "made_by": j.made_by, "owner": j.owner(), "updated_ms": j.updated_ms, "about": j.about, "project": j.project(), "archived": j.archived,
             "created_ms": j.created_ms,
             "open_comments": j.comments.iter().filter(|f| !f.resolved).count(),
             "replies_waiting": j.comments.iter().filter(|c| c.awaiting_person()).count(),

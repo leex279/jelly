@@ -7,6 +7,7 @@ mod design;
 mod disk;
 mod doctor;
 mod feed;
+mod household;
 mod op;
 mod pr;
 mod recipes;
@@ -30,6 +31,7 @@ use std::process::ExitCode;
 
 #[derive(Debug)]
 enum CommandError {
+    Confirmation(Value),
     Message(String),
     Output(std::io::Error),
 }
@@ -45,6 +47,7 @@ impl From<&str> for CommandError {
 impl std::fmt::Display for CommandError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::Confirmation(request) => request.fmt(f),
             Self::Message(message) => message.fmt(f),
             Self::Output(error) => error.fmt(f),
         }
@@ -84,6 +87,10 @@ fn main() -> ExitCode {
     }
     match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
+        Err(CommandError::Confirmation(request)) => {
+            eprintln!("{request}");
+            ExitCode::from(3)
+        }
         Err(CommandError::Output(e)) if e.kind() == std::io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("jelly: {e}");
@@ -198,7 +205,27 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
         }
         report(ev)
     };
+    // A watcher can outlive an ownership transfer. Check each save instead.
+    let ownership_seq = if matches!(cli.cmd, Cmd::Dev { .. }) { 0 } else { household::check(&cli, id)? };
     match cli.cmd {
+        Cmd::Identity { name } => household::identity(&cli.url, name, &by, json),
+        Cmd::Owner { name, set, household: shared } => {
+            let name = id(&name)?;
+            if let Some(owner) = set.or_else(|| shared.then(|| "household".into())) {
+                report(send("POST", &api(&format!("/{name}/owner")), json!({"by":by,"owner":owner,"ownership_seq":ownership_seq}))?)
+            } else {
+                let j = get(&api(&format!("/{name}")))?;
+                if json { return print(j["household"].clone()); }
+                let h = &j["household"];
+                output(format_args!("{name} · owner {} · created by {} · last edited by {}\n",
+                    h["owner"].as_str().unwrap_or("unassigned"), h["creator"].as_str().unwrap_or("unknown"), h["editor"].as_str().unwrap_or("unknown")))
+            }
+        }
+        Cmd::Duplicate { name, to } => {
+            let src = id(&name)?;
+            let target = store::full_name(&to,src.split_once(':').map_or("", |(p,_)|p));
+            report(send("POST",&api(&format!("/{src}/duplicate")),json!({"by":by,"name":target}))?)
+        }
         Cmd::Serve { port, home, temp } => {
             let port = port.unwrap_or(if temp { 0 } else { 7878 });
             let home = if temp {
@@ -263,6 +290,7 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
             for j in &list {
                 let mut tags = vec![format!("v{}", j["version"])];
                 let n = |k: &str| j[k].as_u64().unwrap_or(0);
+                if let Some(owner) = j["household"]["owner"].as_str() { tags.push(format!("owner {owner}")); }
                 if n("open_asks") > 0 { tags.push(format!("{} waiting on the person", n("open_asks"))); }
                 if n("open_comments") > 0 { tags.push(format!("{} open comments", n("open_comments"))); }
                 if let (Some(t), Some(v)) = (j["template"]["name"].as_str(), j["template"]["version"].as_u64()) {
@@ -917,7 +945,7 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
                     format!("no screenshot to use as the poster\n{}", why.join("\n"))
                 })?;
                 let bytes = std::fs::read(shot).map_err(|e| format!("{shot}: {e}"))?;
-                ureq::post(&api(&format!("/{}/assets/poster.png?by={}", id(&name)?, encode(&by))))
+                household::attribute(ureq::post(&api(&format!("/{}/assets/poster.png?by={}", id(&name)?, encode(&by)))))
                     .set("content-type", "application/octet-stream")
                     .send_bytes(&bytes)
                     .map_err(describe)?;
@@ -976,10 +1004,10 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
             output(format_args!("{}/  view.html  verbs.js  state.json  assets/ ({n})\nEdit, then: jelly dev {name} {}\n", dir.display(), dir.display()))?;
             Ok(())
         }
-        Cmd::Dev { name, dir } => {
-            let name = id(&name)?;
+        Cmd::Dev { ref name, ref dir } => {
+            let name = id(name)?;
             let short = name.split_once(':').map_or(name.as_str(), |(_, n)| n).to_string();
-            let dir = dir.unwrap_or_else(|| PathBuf::from(&short));
+            let dir = dir.clone().unwrap_or_else(|| PathBuf::from(&short));
             let stamp = |f: &str| std::fs::metadata(dir.join(f)).and_then(|m| m.modified()).ok();
             let (mut v, mut b) = (stamp("view.html"), stamp("verbs.js"));
             if v.is_none() && b.is_none() {
@@ -990,6 +1018,7 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
                 std::thread::sleep(std::time::Duration::from_millis(400));
                 let (nv, nb) = (stamp("view.html"), stamp("verbs.js"));
                 if nv == v && nb == b { continue; }
+                household::check(&cli, id)?;
                 let view = (nv != v).then(|| std::fs::read_to_string(dir.join("view.html"))).transpose().map_err(|e| e.to_string())?;
                 let verbs = (nb != b).then(|| std::fs::read_to_string(dir.join("verbs.js"))).transpose().map_err(|e| e.to_string())?;
                 (v, b) = (nv, nb);
@@ -1098,7 +1127,7 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
         Cmd::Asset { name, files, rm: true } => {
             for f in files {
                 let file = f.to_string_lossy();
-                ureq::delete(&api(&format!("/{}/assets/{}?by={}", id(&name)?, encode(&file), encode(&by)))).call().map_err(describe)?;
+                household::attribute(ureq::delete(&api(&format!("/{}/assets/{}?by={}", id(&name)?, encode(&file), encode(&by))))).call().map_err(describe)?;
                 output(format_args!("removed assets/{file}\n"))?;
             }
             Ok(())
@@ -1702,7 +1731,7 @@ fn add_assets(jelly: &str, files: &[PathBuf], by: &str) -> Result<Vec<String>, S
 }
 
 fn upload_asset(jelly: &str, file: &str, bytes: &[u8], by: &str) -> Result<String, String> {
-    ureq::post(&format!("{jelly}/assets/{}?by={}", encode(file), encode(by)))
+    household::attribute(ureq::post(&format!("{jelly}/assets/{}?by={}", encode(file), encode(by))))
         .set("content-type", "application/octet-stream")
         .send_bytes(bytes)
         .map_err(describe)?;
@@ -1764,7 +1793,7 @@ fn get(url: &str) -> Result<Value, String> {
 }
 
 fn send(method: &str, url: &str, body: Value) -> Result<Value, String> {
-    let req = ureq::request(method, url);
+    let req = household::attribute(ureq::request(method, url));
     let resp = if body.is_null() { req.call() } else { req.send_json(body) };
     resp.map_err(describe)?.into_json().map_err(|e| e.to_string())
 }

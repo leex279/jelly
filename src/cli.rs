@@ -27,12 +27,30 @@ pub struct Cli {
     /// an array. Commands with nothing to report as JSON refuse it.
     #[arg(long, global = true)]
     pub json: bool,
+    /// One fresh label per household editing task. Reuse only within that request.
+    #[arg(long, global = true)]
+    pub task: Option<String>,
+    /// Household confirmation code for this task and jelly. Repeat for a batch.
+    #[arg(long, global = true, requires = "task")]
+    pub confirm: Vec<String>,
     #[command(subcommand)]
     pub cmd: Cmd,
 }
 
 #[derive(Subcommand)]
 pub enum Cmd {
+    /// Select or register a household profile for this daemon on this computer.
+    Identity { name: Option<String> },
+    /// Show household attribution, transfer to a profile or mark as shared by the household.
+    Owner {
+        name: String,
+        #[arg(long, conflicts_with = "household")]
+        set: Option<String>,
+        #[arg(long)]
+        household: bool,
+    },
+    /// Make an independent copy including assets, without comments, history, feeds or shares.
+    Duplicate { name: String, to: String },
     /// Run the daemon and the jelly page.
     Serve {
         /// Default: 7878, or a free port with --temp.
