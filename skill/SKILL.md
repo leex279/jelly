@@ -5,6 +5,14 @@ description: Show things to the person instead of writing walls of text. Use jel
 
 # jelly
 
+For large files on a LAN host with the optional media companion, use
+`jelly-media upload FILE --jelly project:name --json` on an existing Jelly.
+Embed its returned relative URL. For a rendered video review use
+`jelly-media review FILE --jelly youtube:slug --title "Title"`, reuse the ID
+for revisions, and give the person the returned LAN link. Check feedback with
+`jelly state youtube:slug`. Browser uploads live at `/files/`. Media is temporary
+and stays on this host. Keep originals and use `jelly asset` for small files.
+
 A jelly is a small live web page you make in minutes and the person uses while it
 runs: a clickable prototype, a 3D scene, a dashboard fed by a script, a plan, a
 diff, options side by side. Every jelly appears on the person's jelly page at

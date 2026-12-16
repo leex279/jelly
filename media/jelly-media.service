@@ -1,0 +1,25 @@
+[Unit]
+Description=Jelly media serve
+After=network.target
+RequiresMountsFor=/srv/jelly-media
+AssertPathIsMountPoint=/srv/jelly-media
+
+[Service]
+User=jelly-media
+Group=jelly-media
+SupplementaryGroups=www-data
+UMask=0027
+Environment=JELLY_MEDIA_ROOT=/srv/jelly-media
+Environment=JELLY_URL=http://127.0.0.1:7878
+EnvironmentFile=-/etc/default/jelly-media
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/srv/jelly-media
+ExecStart=/usr/bin/python3 /opt/jelly-media/jelly_media.py serve
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
