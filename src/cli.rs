@@ -78,8 +78,10 @@ pub enum Cmd {
         all: bool,
     },
     /// Make a jelly from a view and verbs. Use - to read a file from stdin.
+    /// With no source, make a linked copy of the project's default template.
     Make {
         name: String,
+        /// An explicit source overrides the project default.
         /// Start from a folder with view.html, verbs.js, state.json and assets/,
         /// such as what `jelly pull` or `jelly recipes NAME --out` wrote.
         /// --view, --verbs and --state replace the folder's own.
@@ -97,9 +99,9 @@ pub enum Cmd {
         /// jelly is linked and keeps its state.
         #[arg(long, value_name = "T[@N]", conflicts_with_all = ["view", "verbs"])]
         template: Option<String>,
-        #[arg(long, required_unless_present_any = ["from", "recipe", "template"])]
+        #[arg(long)]
         view: Option<PathBuf>,
-        #[arg(long, required_unless_present_any = ["from", "recipe", "template"])]
+        #[arg(long)]
         verbs: Option<PathBuf>,
         /// Starting state as a JSON file.
         #[arg(long)]
@@ -454,6 +456,17 @@ pub enum Cmd {
         /// With --rm: remove the catalog although something installed came from it.
         #[arg(long, requires = "rm")]
         force: bool,
+    },
+    /// Record the person's explicit chat decision on an open ask. Never guess.
+    Answer {
+        name: String,
+        id: String,
+        #[arg(long, required_unless_present_any = ["text", "seen"], conflicts_with = "seen")]
+        option: Option<String>,
+        #[arg(long, conflicts_with = "seen")]
+        text: Option<String>,
+        #[arg(long)]
+        seen: bool,
     },
     /// Take back an ask that no longer applies.
     Unask { name: String, id: String },

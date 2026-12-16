@@ -7,6 +7,10 @@ thread_local! {
     static MEMBER: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
+pub fn person() -> String {
+    MEMBER.with(|m| m.borrow().as_ref().map_or_else(|| "person".into(), |name| format!("person:{name}")))
+}
+
 pub fn attribute(req: ureq::Request) -> ureq::Request {
     MEMBER.with(|m| match m.borrow().as_ref() {
         Some(name) => req.set("x-jelly-member", &encode(name)),
@@ -87,7 +91,7 @@ pub fn check(cli: &Cli, id: impl Fn(&str) -> Result<String, String>) -> Result<u
                 destructive = true;
             }
         }
-        Duplicate { .. } => (),
+        Duplicate { .. } | Answer { .. } => (),
         Owner {
             set: None,
             household: false,

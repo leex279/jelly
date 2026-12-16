@@ -88,7 +88,7 @@ prints a qualifying event. `serve` continues serving when stdout closes.
 ## Inbox
 
 `jelly hear --hook` starts the default daemon silently, suppresses startup
-errors, and prints nothing when there is nothing new. Outside a project it still
+errors, and stays quiet when there is no news or pending ask. Outside a project it still
 attempts startup, then exits successfully without inbox output. Once startup
 succeeds, a daemon that does not answer the inbox request within a second, reader
 identification, decoding and daemon read or progress-commit failures appear in
@@ -301,6 +301,28 @@ design, and a named design cannot be removed while a project uses it.
 event or bumps a version.
 
 ## Templates
+
+Studio reads and writes `/api/projects/{project}/templates` (GET and PUT).
+The default name and pinned names live in `projects/<project>/templates.json`
+and follow project moves. Saving preferences validates installed names. Removing
+a template referenced by a project is refused. Named designs use the existing
+project design endpoint. A source-free CLI make resolves the default before
+calling the ordinary linked-template creation path. Replacement requires an
+explicit source.
+
+GET `/api/recipes` lists embedded recipes. POST `/api/recipes/{name}` makes
+an independent copy with example assets. GET `/api/preview/{kind}/{name}`
+serves the example using a sandboxed snapshot runtime. It accepts a project,
+design or version and never creates a jelly. Named design swatches use
+GET `/api/designs/{name}/css`.
+
+For chat decisions, the prompt hook performs a bounded read of open asks
+even when the event cursor has caught up. The agent chooses the matching
+ask after an explicit human decision. The CLI checks it is open and sends
+the existing answer operation with `if_open: true`. The updated daemon and
+relay reject racing answers. Browser changes without that flag retain their
+existing behavior. Older servers only have the CLI preflight check.
+
 
 A template is a jelly's layout saved once and made in many projects. Each version
 is a folder in the daemon's home, `templates/<name>/<n>/` (`n` from 1): `view.html`,

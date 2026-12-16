@@ -95,6 +95,8 @@ pub(super) async fn ask_shown(app: &App, port: u16, name: &str, item: &str, vers
 
 #[derive(Deserialize)]
 pub(super) struct AnswerReq {
+    #[serde(default)]
+    pub(super) if_open: bool,
     pub(super) option: Option<String>,
     #[serde(default)]
     pub(super) text: String,
@@ -102,7 +104,7 @@ pub(super) struct AnswerReq {
 }
 
 pub(super) async fn answer(State(app): State<Shared>, Path((name, id)): Path<(String, String)>, Json(r): Json<AnswerReq>) -> Result<Json<Event>, ApiError> {
-    apply(&app, &name, Change { by: by(r.by)?, op: Op::Answer { id, option: r.option, text: r.text } }).await
+    apply(&app, &name, Change { by: by(r.by)?, op: Op::Answer { id, if_open: r.if_open, option: r.option, text: r.text } }).await
 }
 
 pub(super) async fn unask(State(app): State<Shared>, Path((name, id)): Path<(String, String)>, Json(r): Json<ByReq>) -> Result<Json<Event>, ApiError> {

@@ -207,6 +207,17 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
     };
     // A watcher can outlive an ownership transfer. Check each save instead.
     let ownership_seq = if matches!(cli.cmd, Cmd::Dev { .. }) { 0 } else { household::check(&cli, id)? };
+    if let Cmd::Make { name, template, from: None, view: None, verbs: None, recipe: None, replace, .. } = &mut cli.cmd {
+        if template.is_none() {
+            let full = id(name)?;
+            let p = full.split_once(':').map_or("", |(p, _)| p);
+            if *replace || p.is_empty() {
+                return Err("give --template, --recipe, --from or --view and --verbs".into());
+            }
+            let prefs = get(&format!("{}/api/projects/{}/templates", cli.url, encode(p)))?;
+            *template = Some(prefs["default"].as_str().ok_or_else(|| format!("{p} has no default template. Choose one in Studio or give --template, --recipe, --from or --view and --verbs"))?.into());
+        }
+    }
     match cli.cmd {
         Cmd::Identity { name } => household::identity(&cli.url, name, &by, json),
         Cmd::Owner { name, set, household: shared } => {
@@ -740,6 +751,20 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
             }
             Ok(())
         }
+        Cmd::Answer { name, id: aid, option, text, seen } => {
+            let name = id(&name)?;
+            let open = get(&format!("{}/api/asks", cli.url))?;
+            let ask = open.as_array().into_iter().flatten().find(|a| a["jelly"] == name && a["id"] == aid)
+                .ok_or_else(|| format!("{name} has no open ask {aid}. Check jelly waiting {name}"))?;
+            if seen != (ask["seen"] == true) {
+                return Err("use --seen only for a seen ask, otherwise give --option or --text".into());
+            }
+            if option.is_none() && !seen && text.as_deref().is_none_or(|t| t.trim().is_empty()) {
+                return Err("give the person's explicit choice".into());
+            }
+            let body = json!({"by": household::person(), "option": option, "text": text.unwrap_or_default(), "if_open": true});
+            report(send("POST", &api(&format!("/{name}/asks/{}/answer", encode(&aid))), body)?)
+        }
         Cmd::Unask { name, id: aid } => report(send("POST", &api(&format!("/{}/asks/{}/unask", id(&name)?, encode(&aid))), json!({"by": by}))?),
         // A file instead of a name: one command from an HTML file to the person's screen.
         Cmd::Show { name: Some(file) } if file.ends_with(".html") && std::path::Path::new(&file).is_file() => {
@@ -880,7 +905,8 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
             }
             for p in &list {
                 let n = p["jellies"].as_u64().unwrap_or(0);
-                output(format_args!("{}  {}\n", p["name"].as_str().unwrap_or(""), match n { 0 => "empty".into(), 1 => "1 jelly".into(), n => format!("{n} jellies") }))?;
+                let default = p["templates"]["default"].as_str().map(|t| format!(" · default {t}")).unwrap_or_default();
+                output(format_args!("{}  {}{default}\n", p["name"].as_str().unwrap_or(""), match n { 0 => "empty".into(), 1 => "1 jelly".into(), n => format!("{n} jellies") }))?;
             }
             Ok(())
         }
@@ -1429,7 +1455,18 @@ fn inbox(url: &str, project: &str, hook: bool, named: Option<String>, mine: Opti
         Ok(store::InboxReader::Conversation { id }) if hook => Some(id.clone()),
         _ => None,
     };
+    let only = mine.as_ref().map(|m| format!("&mine={}", encode(m))).unwrap_or_default();
     deliver_inbox(url, project, hook, reader.map(|reader| store::InboxRequest { project: project.into(), reader, mine }), &mut std::io::stdout().lock())?;
+    if hook {
+        let asks = ureq::get(&format!("{url}/api/asks?project={}{only}", encode(project)))
+            .timeout(std::time::Duration::from_millis(350)).call().ok().and_then(|r| r.into_json::<Value>().ok());
+        if let Some(Value::Array(open)) = asks {
+            if !open.is_empty() {
+                let pending = open.iter().take(6).map(|a| format!("{} {}", a["jelly"], a["id"])).collect::<Vec<_>>().join(", ");
+                output(format_args!("Open Jelly asks: {pending}. If the person explicitly decided in chat, check jelly waiting NAME --json and record the matching open choice now with jelly answer NAME ID --option OPTION (or --text TEXT / --seen). Never guess or answer unrelated asks.\n"))?;
+            }
+        }
+    }
     let homes = std::env::home_dir().zip(default_home().ok());
     if let Some(line) = session.zip(homes).and_then(|(session, (user, jelly))| update::hook_notice(url, &session, &user, &jelly, server::now_ms())) {
         output(format_args!("{line}\n"))?;

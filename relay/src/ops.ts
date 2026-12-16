@@ -21,7 +21,7 @@ export type Op =
   | { op: "shape"; view?: string | null; verbs?: string | null; about?: string | null }
   | { op: "ask"; item: Ask }
   | { op: "unask"; id: string }
-  | { op: "answer"; id: string; option?: string | null; text?: string }
+  | { op: "answer"; id: string; if_open?: boolean; option?: string | null; text?: string }
   | { op: "comment"; anchor?: Json; text?: string }
   | { op: "reply"; id: string; text?: string; resolve?: boolean; edit?: boolean }
   | { op: "unreply"; id: string }
@@ -132,6 +132,7 @@ export function apply(d: Doc, op: Op, by: string, now: number, run: RunVerb): Om
     case "answer": {
       const item = ask(op.id);
       if (item.unasked) throw new Refusal(`${op.id} was unasked`);
+      if (op.if_open && item.answer) throw new Refusal(`${op.id} was already answered`);
       const option = op.option ?? null;
       if (option !== null && !item.options?.some((o) => o.id === option)) throw new Refusal(`${JSON.stringify(option)} is not an option of ${op.id}`);
       const t = trim(op.text);

@@ -1074,12 +1074,14 @@ impl Store {
             let has_design = |dir: &Path| dir.join("DESIGN.md").exists() || dir.join("design.json").exists();
             let moved = if !to_dir.exists() {
                 fs::create_dir_all(self.dir.join("projects")).and_then(|()| fs::rename(&from_dir, &to_dir))
-            } else if has_design(&from_dir) && !has_design(&to_dir) {
-                ["DESIGN.md", "design.json"].iter().filter(|f| from_dir.join(f).exists())
+            } else {
+                // A merge keeps the destination's template choices independently of its design.
+                let take_design = !has_design(&to_dir);
+                ["DESIGN.md", "design.json", "templates.json"].iter()
+                    .filter(|f| if **f == "templates.json" { !to_dir.join(f).exists() } else { take_design })
+                    .filter(|f| from_dir.join(f).exists())
                     .try_for_each(|f| fs::rename(from_dir.join(f), to_dir.join(f)))
                     .and_then(|()| fs::remove_dir_all(&from_dir))
-            } else {
-                fs::remove_dir_all(&from_dir)
             };
             if let Err(e) = moved {
                 return Err(BatchError { events, error: Error::Invalid(format!("the jellies moved, but the folder of {from} did not: {e}")) });

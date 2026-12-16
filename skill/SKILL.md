@@ -5,6 +5,15 @@ description: Show things to the person instead of writing walls of text. Use jel
 
 # jelly
 
+**Chat decisions count.** Before acting on an explicit choice in chat, including a
+short reply like “variant D”, check `jelly waiting NAME --json` for the relevant
+jelly. Match the exact open ask and option by meaning, not letter alone. Immediately
+run `jelly answer NAME ID --option OPTION` (optionally `--text "their reason"`),
+`--text "their words"` for a free reply, or `--seen` for an explicit acknowledgement
+of a seen ask. Verify with `jelly waiting NAME --json` before finishing. If already
+answered, leave it alone. Never infer consent from silence, a recommendation or
+an ambiguous reply. Never use unask to hide a decision. If recording fails, say so.
+
 For large files on a LAN host with the optional media companion, use
 `jelly-media upload FILE --jelly project:name --json` on an existing Jelly.
 Embed its returned relative URL. For a rendered video review use
@@ -416,6 +425,14 @@ jelly recipes plan --out /tmp/plan             # its files, to edit; then jelly 
   Join by name, vote, reveal, scores; you write later rounds from the answers.
 
 ## Templates
+
+Check `jelly project --json` for the project's `templates.default` and
+`templates.pinned` before creating a jelly. For a matching task, inspect
+`jelly template NAME` and use `jelly make NEW --state DATA.json` with the
+project default. Supply an explicit source when the person asks for another
+one or the default does not fit. Do not silently detach a linked copy by shaping
+it. Project settings are shared and only change on request.
+
 
 A recipe is a starting point you copy and change. A template is a jelly the
 person wants in several projects, the same layout each with that project's

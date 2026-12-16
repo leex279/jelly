@@ -145,6 +145,33 @@ Run `jelly` from the person's repo. A jelly belongs to the project you make it
 in, its full name is `project:name`, and `hear`, `ls` and `waiting` show the
 project you run them from. `jelly --help` lists every command.
 
+## Template Studio
+
+Open **Template Studio** from the sidebar, or right-click a project and choose
+**Project settings**. The ⋯ button opens the same menu on touch screens.
+Choose a default template, pin other favorites and select a named design.
+Settings are shared by everyone using this project.
+
+- **Templates** create linked jellies with independent data. **Save from jelly**
+  copies the current state and assets as examples. Remove private data first.
+- **Recipes** copy a built-in starting point once. A recipe has no upgrade link.
+- **Designs** change colors and typography for jellies using project tokens.
+- **Manage** previews versions and upgrades individual copies. Existing copies
+  keep their data and their current version until you choose an upgrade.
+
+Use `jelly project --json` to see preferences. `jelly make NAME` uses the project's
+default when no source is given. An explicit source wins. Trusted catalogs
+are installed with the CLI and their saved templates appear in Studio.
+
+### Decisions in chat
+
+When a person decides in chat, the agent checks `jelly waiting NAME --json`
+and records their explicit choice with `jelly answer NAME ID --option OPTION`.
+Use `--text "their words"` for a written response or `--seen` for a seen ask.
+The CLI uses the selected household identity and refuses to replace an answer.
+The prompt hook reminds agents of open decisions. It does not interpret chat
+on its own. Update the CLI and Jelly skill on each agent computer.
+
 ## Household profiles
 
 On a trusted shared daemon, select a profile on each person's computer. The
