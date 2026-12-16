@@ -48,7 +48,12 @@ async function test() {
     assert.equal(await rows.count(), 3);
     await page.click('[data-group="asks"]');
     assert.equal(await rows.count(), 1);
-    await page.click(".favorite");
+    await page.locator(".row .status.decision .jy-mark").waitFor();
+    await page.click(".row .favorite");
+    await page.click(".row .dots");
+    const actions = page.locator("#menu [data-m]");
+    const listActions = await actions.allTextContents();
+    await page.keyboard.press("Escape");
     // Sample the motion during the click and popstate events, before a slow
     // browser can finish the transition while the test runner is waiting.
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -66,6 +71,29 @@ async function test() {
     await page.waitForSelector("#full.docked iframe");
     const frame = page.frameLocator("#full iframe");
     await frame.locator("body").waitFor();
+    const tab = frame.locator("jelly-asks .tab");
+    assert.match(await tab.innerText(), /Jelly .*1 decision needed/);
+    await tab.click();
+    assert.equal(await tab.getAttribute("aria-expanded"), "false");
+    await page.click("#fmeta .decision");
+    await frame.locator('jelly-asks .tab[aria-expanded=true]').waitFor();
+    await page.click("#fmenu");
+    assert.deepEqual(await actions.allTextContents(), listActions);
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.m), "duplicate");
+    await page.keyboard.press("Escape");
+    assert.ok(await page.locator("#fmenu").evaluate(el => el === document.activeElement));
+    await page.click("#fmenu");
+    await page.click('[data-m="remove"]');
+    await page.waitForSelector('[data-m="confirm"]');
+    await page.click('[data-m="back"]');
+    await page.click('[data-m="owner"]');
+    await page.waitForSelector("#house[open]");
+    await page.click("#dismiss");
+    assert.equal(await page.getAttribute("#ffav", "aria-pressed"), "true");
+    await page.click("#ffav");
+    assert.equal(await page.getAttribute("#ffav", "aria-pressed"), "false");
+    await page.click("#ffav");
     await frame.locator("body").evaluate(el => el.dataset.test = "preserved");
     const divider = page.getByRole("separator", {name: "Jelly preview width"});
     const width = () => page.locator("#full").evaluate(el => el.offsetWidth);
@@ -128,6 +156,12 @@ async function test() {
     await page.setViewportSize({width: 390, height: 800});
     assert.ok(await divider.isHidden());
     assert.equal(await width(), 390);
+    await page.click("#fmenu");
+    const sheet = await page.locator("#menu").boundingBox();
+    assert.equal(sheet.width, 390);
+    assert.equal(sheet.y + sheet.height, 800);
+    assert.ok(await page.locator(".fbar").evaluate(el => el.offsetHeight < 120 && el.scrollWidth <= el.clientWidth));
+    await page.click('[data-m="close"]');
     await page.setViewportSize({width: 1280, height: 800});
     assert.equal(await width(), 538);
     await page.click("#back");
@@ -192,6 +226,20 @@ async function test() {
     await page.reload();
     await build.waitFor();
     assert.equal(await build.textContent(), "v" + version.version);
+    // A view that draws its own decision gets a jump control, never a duplicate card.
+    await page.goto(url + "/j/studio:script/");
+    await page.locator("jelly-asks .tab").waitFor();
+    await page.evaluate(() => {
+      const section = document.createElement("section");
+      section.dataset.ask = jelly.person.asks[0].id;
+      section.innerHTML = '<button id="choice">Choose</button>';
+      document.body.append(section);
+    });
+    await page.click("jelly-asks .jump");
+    assert.equal(await page.locator("jelly-asks .c").count(), 0);
+    assert.equal(await page.evaluate(() => document.activeElement.id), "choice");
+    await page.evaluate(() => jelly.person.answer(jelly.person.asks[0].id, { option: "a" }));
+    await page.waitForSelector("jelly-asks .jump", {state:"hidden"});
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

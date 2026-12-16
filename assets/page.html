@@ -101,13 +101,24 @@
   .sh-p .ap-done { margin-right: auto; white-space: nowrap; }
 
   /* the ··· menu, the hover preview, the undo */
-  #menu { position: fixed; z-index: 30; min-width: 200px; max-height: 70vh; overflow-y: auto; padding: 5px; border-radius: 11px; background: var(--card); border: 1px solid var(--line-2); box-shadow: 0 18px 40px -18px var(--shadow); }
-  #menu[hidden], #toast[hidden], #say[hidden] { display: none; }
-  #menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 7px; cursor: pointer; }
-  #menu button:hover, #menu button:focus-visible { background: var(--page); outline: none; }
-  #menu .mh { font: 11px ui-monospace, monospace; color: var(--muted); padding: 5px 10px 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 280px; }
-  #menu .ms { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 8px 10px 2px; border-top: 1px solid var(--line); margin-top: 4px; }
-  #menu .bad { box-shadow: inset 2px 0 0 var(--jy-bad); border-radius: 0 7px 7px 0; }
+  #menu { position:fixed; z-index:30; width:min(308px, 100vw - 16px); max-height:calc(100dvh - 16px); overflow:auto;
+    padding:7px; border-radius:15px; background:var(--card); border:1px solid var(--line-2); box-shadow:0 12px 36px var(--shadow) }
+  #menu[hidden], #toast[hidden], #say[hidden] { display:none }
+  #menu button { display:flex; gap:11px; align-items:center; width:100%; min-height:38px; text-align:left;
+    border:0; color:var(--ink); background:none; padding:7px 10px; border-radius:8px; cursor:pointer; font-size:14px; overflow-wrap:anywhere }
+  #menu button:hover, #menu button:focus-visible { background:var(--brand-soft); outline:none }
+  #menu svg { flex:none }
+  #menu small { color:var(--muted); font-size:12px; margin-left:auto; max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  #menu hr { border:0; border-top:1px solid var(--line); margin:5px 8px }
+  #menu .mh { display:flex; align-items:center; padding-left:10px; font-size:14px; font-weight:700; gap:8px }
+  #menu .mh button { width:auto; margin-left:auto; min-height:32px }
+  #menu p { margin:8px 10px; overflow-wrap:anywhere; color:var(--muted) }
+  #menu [data-m=remove], #menu .bad { color:var(--jy-bad) }
+  #menu .bad:hover, #menu .bad:focus-visible { background:var(--jy-bad-soft) }
+  @media(max-width:600px) {
+    #menu { inset:auto 0 0 !important; width:100%; max-height:90dvh; border-radius:18px 18px 0 0; padding-bottom:calc(8px + env(safe-area-inset-bottom)) }
+    #menu button { min-height:44px }
+  }
 
   #notes { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 40; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: calc(100vw - 32px); }
   #toast, #say { position: relative; display: flex; gap: 14px; align-items: center; background: var(--ink); color: var(--page); border-radius: 12px; padding: 9px 10px 11px 16px; box-shadow: 0 18px 44px -16px var(--shadow); overflow: hidden; max-width: 100%; }
@@ -143,7 +154,16 @@
   .fbar { display: flex; flex-shrink: 0; align-items: center; gap: 12px; padding: 8px 16px; background: var(--card); border-bottom: 1px solid var(--line); min-height: 54px; }
   .fbar .title { flex: 1; min-width: 0; }
   .fbar h1 { font-size: 15px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .fbar .who { overflow-wrap: anywhere; }
+  .fbar .who { flex-wrap:nowrap; align-items:center; overflow:hidden; white-space:nowrap }
+  .fbar .who > :is(code,.credit) { flex:0 1 auto; overflow:hidden; text-overflow:ellipsis }
+  .fbar .who > span { flex:none }
+  .fbar .dots { min-width:36px; min-height:32px; justify-content:center; border:1px solid var(--line); border-radius:8px }
+  .fbar .favorite { display:flex }
+  #fask .btn:not(.waiting,.on) { background:var(--brand); color:var(--card); font-weight:600 }
+  .row .status.decision { color:var(--jy-pink); font-weight:700 }
+  .who button.decision { flex:none; display:flex; align-items:center; gap:3px; border:0; border-radius:999px; padding:2px 7px 2px 4px; background:var(--jy-soft); color:var(--jy-pink); font-size:12px; font-weight:700; cursor:pointer }
+  .decision .jy-mark { width:18px; height:18px }
+
   .fbar .who b { color: var(--ink); font-weight: 600; }
   .factions { display: flex; align-items: center; gap: 12px; flex: none; }
   .full iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--card); }
@@ -171,6 +191,22 @@
   @media (max-width: 900px) {
     .fbar { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 8px 12px; }
     .factions { grid-column: 1 / -1; flex-wrap: wrap; gap: 8px; }
+    #full .fbar { padding:6px 8px; align-items:center }
+    #full .factions { gap:3px }
+    #full .factions .btn { padding:6px }
+    #full .fbar .who code, #full .fbar .who .cp { display:none }
+    #fnext { margin-right:auto }
+  }
+  @media(max-width:600px) {
+    #full .fbar { grid-template-columns:auto minmax(0,1fr); gap:5px }
+    #full .fbar .title { grid-row:1; grid-column:1/-1 }
+    #full .viewer-nav { grid-row:2; grid-column:1 }
+    #full .factions { grid-row:2; grid-column:2; justify-content:flex-end }
+    #full .viewer-nav button { padding:6px }
+    #full .factions button { min-height:32px }
+    #full .factions .favorite { padding:4px }
+    #full .factions .dots { min-width:30px }
+    #full #fnext { margin-right:0 }
   }
   @media (prefers-reduced-motion: reduce) { .logo, .logo .eyes, #toast i, .full { animation: none !important; } }
   .people,#house footer { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:18px }
@@ -226,7 +262,7 @@
   .working,.tone-2 { --tone:var(--jy-brand) }
   .comments,.tone-3 { --tone:var(--jy-comment) }
   .tone-4 { --tone:var(--jy-pink) }
-  .star,.tone-5 { --tone:var(--jy-favorite) }
+  .keep,.tone-5 { --tone:var(--jy-favorite) }
   .signals button { display:flex; align-items:center; gap:9px; padding:9px 14px; font-weight:600; border-radius:11px; background:color-mix(in srgb,var(--tone) 8%,var(--card)); border:1px solid color-mix(in srgb,var(--tone) 17%,var(--card)); cursor:pointer }
   .signals button:is(:hover,[aria-pressed=true]) { border-color:var(--tone) }
   .signals :is(b,svg) { color:var(--tone) }
@@ -269,7 +305,8 @@
   @media(min-width:1071px) {
     .app.preview .listwrap { margin-right:var(--panel) }
     #full.docked { left:auto; width:var(--panel); border-left:1px solid var(--line) }
-    #full.docked .factions { width:100% }
+    #full.docked .factions { width:100%; justify-content:flex-end }
+    #full.docked #fnext { margin-right:auto }
     .docked #divider {
       display:grid; place-items:center; position:absolute; inset:0 auto 0 -8px; width:16px;
       z-index:1; cursor:col-resize; touch-action:none; outline:none;
@@ -380,9 +417,8 @@
       <button class="btn quiet" id="fnext" hidden title="The next jelly that waits on you (n)"></button>
       <span id="fask"></span>
       <button class="btn" id="fcomment" title="Pin a comment to any part (c)">Comment</button>
-      <button class="btn quiet" id="fundo">Undo</button>
-      <button class="btn quiet" id="fkeep"></button>
-      <button class="btn quiet" id="frm">Remove</button>
+      <button class="favorite" id="ffav" aria-label="Favorite" title="Favorite in this browser"></button>
+      <button class="dots" id="fmenu" aria-haspopup="menu" aria-label="Jelly actions" title="Jelly actions">···</button>
     </div>
   </div>
 </section>
@@ -447,7 +483,7 @@
   function tags(j, wide) {
     const out = [];
     if (j.working) out.push(`<span class="tag work">${esc(who(j.working.by))} is working</span>`);
-    if (j.open_asks) out.push(`<span class="tag">${j.open_asks} for you</span>`);
+    if (j.open_asks) out.push(`<button class="decision" data-act="decision" title="Go to the pending decision"><i class="jy-mark" aria-hidden="true"></i>${plural(j.open_asks, "decision")}</button>`);
     if (j.replies_waiting) out.push(`<span class="tag soft">${plural(j.replies_waiting, "reply", "replies")} for you</span>`);
     else if (wide && j.open_comments) out.push(`<span>${plural(j.open_comments, "open comment")}</span>`);
     if (shared(j.name)) out.push(`<span class="tag share">shared</span>`);
@@ -562,6 +598,13 @@
   }
   const glyphs = {
     home: "M3 10l9-7 9 7v11h-7v-7h-4v7H3Z",
+    keep: "M6 4h12v17l-6-5-6 5Z",
+    copy: "M9 9h11v12H9zM5 15H3V3h11v2",
+    duplicate: "M4 3h16v18H4zM8 12h8m-4-4v8",
+    remove: "M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7",
+    move: "M3 18V5h7l3 3h8v4M12 17h10m-4-4 4 4-4 4",
+    undo: "M4 10l5-5m-5 5 5 5M4 10h10q7 0 6 9",
+    close: "M5 5l14 14M19 5 5 19",
     star: "M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z",
     asks: "M4 4h16v13H9l-5 4Z M12 8v2m0 3v.2",
     recent: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2",
@@ -590,13 +633,13 @@
   const columns = ["Jelly", "Project", "Owner", "Status", "Updated"];
   function status(j) {
     if (j.archived) return ["archive", "Archived"];
-    if (j.open_asks) return ["asks", `${j.open_asks} to decide`];
+    if (j.open_asks) return ["decision", plural(j.open_asks, "decision")];
     if (j.working) return ["working", "Working"];
     if (j.replies_waiting) return ["comments", "Reply"];
     if (j.open_comments) return ["comments", plural(j.open_comments, "comment")];
     if (soon(j)) return ["asks", `Archives in ${left(j.archives_ms)}`];
     if (shared(j.name)) return ["home", "Shared"];
-    return j.kept ? ["star", "Kept"] : ["page", "Active"];
+    return j.kept ? ["keep", "Kept"] : ["page", "Active"];
   }
   function compare(a, b) {
     const value = j => {
@@ -625,9 +668,9 @@
       </button>
       <span class="project"><i class="swatch tone-${tint(j.project)}"></i>${j.project ? `<a href="/p/${enc(j.project)}">${esc(project)}</a>` : project}</span>
       <span class="owner">${members.length ? avatar(owner) : ""}<span>${esc(members.length ? ownerName(owner) : who(j.made_by))}</span></span>
-      <span class="status ${kind}" title="${esc(label)}">${icon(kind)}<span>${esc(label)}</span></span>
+      <span class="status ${kind}" title="${esc(label)}">${kind === "decision" ? '<i class="jy-mark" aria-hidden="true"></i>' : icon(kind)}<span>${esc(label)}</span></span>
       <span class="when">${ago(j.updated_ms)}</span>
-      <button class="favorite" data-act="favorite" aria-label="Favorite ${name}" aria-pressed="${saved.has(j.name)}">${icon("star")}</button>
+      <button class="favorite" title="Favorite in this browser" data-act="favorite" aria-label="Favorite ${name}" aria-pressed="${saved.has(j.name)}">${icon("star")}</button>
       <button class="dots" data-act="menu" aria-haspopup="menu" aria-label="More for ${name}">···</button></div>`;
   }
   function sortBar() {
@@ -719,7 +762,8 @@
       redrawing = false;
     }
     for (const row of $("list").querySelectorAll(".row")) row.classList.toggle("selected", row.dataset.name === full);
-    if (menuFor && !byName(menuFor)) closeMenu();
+    if (full) $("ffav").setAttribute("aria-pressed", saved.has(full));
+    if (menuFor && (!byName(menuFor) || !menuButton()?.classList.contains("on"))) closeMenu();
     $("fnext").hidden = !full || !waiting().some((j) => j.name !== full);
     $("fnext").textContent = `Next for you · ${waiting().filter((j) => j.name !== full).length}`;
   }
@@ -808,14 +852,14 @@
     const j = byName(full);
     if (!j || removing.has(full)) return follow();
     $("ftitle").textContent = j.about || j.name;
+    $("ftitle").title = $("ftitle").textContent;
     $("fask").innerHTML = askButton(j);
     $("fmeta").innerHTML = `<code>${esc(j.name)}</code>${COPY}${attribution(j) || `<span>by ${esc(who(j.made_by))}</span>`}<span>v${j.version}</span><span>${ago(j.updated_ms)}</span>${tags(j, true)}`;
-    $("fkeep").textContent = j.archived ? "Restore" : j.kept ? "Stop keeping" : "Keep";
   }
   function closeFull() {
     pendingAttend = null;
     if (!full) return;
-    closeAsk();
+    closeAsk(); closeMenu();
     full = null;
     if (wide.matches && $("full").classList.contains("docked") && !reducedMotion.matches) {
       $("full").inert = true;
@@ -900,6 +944,7 @@
   }
   async function copyText(text, button) {
     try { await navigator.clipboard.writeText(text); } catch { say(`Could not copy. Select it here: ${text}`, 30000); return; }
+    if (button.dataset.m === "copy") return say("Reference copied for your agent.", 1800);
     button.classList.add("ok");
     if (!button.querySelector("span")) button.insertAdjacentHTML("beforeend", "<span>Copied</span>");
     setTimeout(() => { button.classList.remove("ok"); button.querySelector("span")?.remove(); }, 1500);
@@ -1114,47 +1159,89 @@
     $("toast").hidden = true;
   }
 
-  // The ··· on a row: what is done on purpose, so one step further away than copy.
-  let menuFor = null;
+  // Both surfaces use the same menu. Rows can be replaced during a live refresh.
+  let menuFor = null, readerMenu = false;
+  const menuButton = () => readerMenu ? $("fmenu") : $("row-" + enc(menuFor))?.querySelector(".dots");
   function openMenu(name, button) {
-    if (menuFor === name && !$("menu").hidden) return closeMenu();
+    if (menuFor === name && menuButton() === button) return closeMenu();
     closeMenu();
-    const j = byName(name), m = $("menu");
+    closeAsk();
     menuFor = name;
+    readerMenu = button === $("fmenu");
     button.classList.add("on");
-    const others = [...new Set([...projects.map((p) => p.name), ...jellies.map((x) => x.project)])].filter((p) => p && p !== j.project).sort();
-    m.innerHTML = `<div class="mh">${esc(j.name)}</div>
-      <button role="menuitem" data-m="copy">Copy reference</button>
-      <button role="menuitem" data-m="keep">${j.archived ? "Restore" : j.kept ? "Stop keeping" : "Keep"}</button>
-      ${members.length ? '<button role="menuitem" data-m="owner">Change owner</button><button role="menuitem" data-m="duplicate">Make my own copy</button>' : ""}
-      ${j.archived ? "" : '<button role="menuitem" data-m="archive">Archive</button>'}
-      <button role="menuitem" class="bad" data-m="remove">Remove</button>
-      ${others.length ? `<div class="ms">Move to</div>${others.map((p) => `<button role="menuitem" data-m="move" data-p="${esc(p)}">${esc(p)}</button>`).join("")}` : ""}`;
+    button.setAttribute("aria-expanded", "true");
+    showActions();
+  }
+  function showActions(section = "") {
+    const j = byName(menuFor), m = $("menu");
+    const others = [...new Set(projects.map(p => p.name).filter(p => p && p !== j.project))].sort();
+    const item = (action, label, glyph = action, detail = "", project = "") =>
+      `<button role="menuitem" tabindex="-1" data-m="${action}"${project ? ` data-p="${esc(project)}"` : ""}${action === "confirm" ? ' class="bad"' : ""}>
+        ${icon(glyph)}${esc(label)}${detail ? `<small>${esc(detail)}</small>` : ""}</button>`;
+    let title = "Jelly actions", body;
+    if (section === "projects") {
+      title = "Move to project";
+      body = item("back", "Back", "up") + others.map(p => item("move", p, "move", "", p)).join("");
+    } else if (section === "remove") {
+      title = "Remove this jelly?";
+      body = `<p>${esc(j.name)} will be deleted after 10 seconds.</p>` +
+        item("back", "Cancel", "close") + (j.archived ? "" : item("archive", "Archive instead")) +
+        item("confirm", "Remove jelly", "remove");
+    } else {
+      body = item("copy", "Copy for agent") + (members.length ? item("duplicate", "Make my own copy") : "") +
+        "<hr>" + (members.length ? item("owner", "Change owner", "mine", ownerName(j.household?.owner)) : "") +
+        (others.length ? item("projects", "Move to project", "move", j.project) : "") +
+        (j.archived ? item("keep", "Restore jelly", "archive") :
+          item("keep", j.kept ? "Allow auto-archive" : "Prevent auto-archive", "keep", j.kept ? "Kept" : "Automatic")) +
+        "<hr>" + item("undo", "Undo last edit") + (j.archived ? "" : item("archive", "Archive now")) +
+        "<hr>" + item("remove", "Remove…");
+    }
+    m.innerHTML = `<div class="mh">${title}<button role="menuitem" tabindex="-1" data-m="close" aria-label="Close menu">${icon("close")}</button></div>${body}`;
     m.hidden = false;
-    const r = button.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
-    m.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + "px";
-    m.style.top = Math.max(8, r.bottom + 4 + h > innerHeight - 8 ? r.top - h - 4 : r.bottom + 4) + "px";
-    m.querySelector("button").focus();
+    m.scrollTop = 0;
+    const r = menuButton().getBoundingClientRect();
+    m.style.left = Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8)) + "px";
+    const below = r.bottom + 5, h = m.offsetHeight;
+    m.style.top = Math.max(8, below + h <= innerHeight - 8 ? below : r.top - h - 5) + "px";
+    m.querySelector("button:not([data-m=close])").focus({preventScroll:true});
   }
-  function closeMenu() {
-    if ($("menu").hidden) return;
+  function closeMenu(restore = false) {
+    if (!menuFor) return;
+    const button = menuButton();
+    menuFor = null;
     $("menu").hidden = true;
-    document.querySelectorAll(".dots.on").forEach((d) => d.classList.remove("on"));
+    button?.classList.remove("on");
+    button?.setAttribute("aria-expanded", "false");
+    if (restore === true) button?.focus({preventScroll:true});
   }
-  $("menu").addEventListener("click", (e) => {
+  $("menu").addEventListener("click", e => {
     const b = e.target.closest("[data-m]");
     if (!b) return;
-    const name = menuFor;
-    closeMenu();
-    if (b.dataset.m === "copy") copyText(reference(byName(name)), b);
-    if (b.dataset.m === "owner") transfer([byName(name)]);
-    if (b.dataset.m === "duplicate") duplicate(byName(name));
-    if (b.dataset.m === "keep") keep(name);
-    if (b.dataset.m === "archive") act(`/api/jellies/${enc(name)}/archive`, {});
-    if (b.dataset.m === "remove") remove(name);
-    if (b.dataset.m === "move") act(`/api/jellies/${enc(name)}/move`, { project: b.dataset.p });
+    const name = menuFor, action = b.dataset.m;
+    if (action === "projects" || action === "remove") return showActions(action);
+    if (action === "back") return showActions();
+    closeMenu(true);
+    if (action === "copy") copyText(reference(byName(name)), b);
+    if (action === "owner") transfer([byName(name)]);
+    if (action === "duplicate") duplicate(byName(name));
+    if (action === "keep") keep(name);
+    if (action === "undo") act(`/api/jellies/${enc(name)}/undo`, {});
+    if (action === "archive") act(`/api/jellies/${enc(name)}/archive`, {});
+    if (action === "confirm") remove(name);
+    if (action === "move") act(`/api/jellies/${enc(name)}/move`, { project: b.dataset.p });
   });
-  addEventListener("pointerdown", (e) => { if (!e.target.closest("#menu, .dots")) closeMenu(); });
+  $("menu").addEventListener("keydown", e => {
+    if (e.key === "Tab") return closeMenu(true);
+    const buttons = [...$("menu").querySelectorAll("button")], i = buttons.indexOf(e.target);
+    const next = { ArrowDown:i+1, ArrowUp:i-1, Home:0, End:buttons.length-1 }[e.key];
+    if (typeof next !== "number") return;
+    e.stopPropagation();
+    e.preventDefault();
+    buttons[(next + buttons.length) % buttons.length].focus();
+  });
+  addEventListener("pointerdown", e => { if (!e.target.closest("#menu, .dots")) closeMenu(); });
+  addEventListener("resize", closeMenu);
+  addEventListener("blur", closeMenu);
 
   function sortBy(column) {
     ui.direction = ui.sort === column ? -ui.direction : column === "Updated" ? -1 : 1;
@@ -1333,14 +1420,15 @@
   document.querySelector(".fbar").addEventListener("click", (e) => {
     const b = e.target.closest("[data-act]");
     if (b?.dataset.act === "ask") openAsk(full);
+    if (b?.dataset.act === "decision") attend(full, openAsks.find(a => a.jelly === full)?.id);
     if (b?.dataset.act === "copy") copyText(reference(byName(full)), b);
   });
   $("back").onclick = () => go(null);
   $("fnext").onclick = nextWaiting;
   $("fcomment").onclick = toggleComment;
-  $("fundo").onclick = () => act(`/api/jellies/${enc(full)}/undo`, {});
-  $("fkeep").onclick = () => keep(full);
-  $("frm").onclick = () => remove(full);
+  $("ffav").innerHTML = icon("star");
+  $("ffav").onclick = () => toggleFavorite(full);
+  $("fmenu").onclick = () => openMenu(full, $("fmenu"));
   $("q").addEventListener("input", (e) => { ui.q = e.target.value.trim(); render(); });
 
   // The page's shortcuts, for keys typed on the page and keys a jelly passes up.
@@ -1348,7 +1436,10 @@
   function shortcut(key) {
     if (key.length === 1) key = key.toLowerCase();
     if (key === "Escape" && ask) return closeAsk(), true;
-    if (key === "Escape" && !$("menu").hidden) return closeMenu(), true;
+    if (menuFor) {
+      if (key === "Escape") closeMenu(true);
+      return key === "Escape";
+    }
     if (key === "Escape" && $("app").classList.contains("drawer")) return drawer(false), true;
     if (full && history.state?.split && ["ArrowUp", "ArrowDown", "j", "k"].includes(key)) return browse(key === "ArrowDown" || key === "j" ? 1 : -1), true;
     if (key === "Escape" && full) return go(null), true;
