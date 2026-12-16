@@ -261,12 +261,21 @@
   .factions { flex-wrap:wrap; max-width:100%; gap:6px }
   #full .fbar { max-height:42%; overflow:auto }
   .viewer-nav { display:flex; align-items:center; gap:4px }
+  #divider { display:none }
   @media(min-width:1071px) {
     .app.preview .listwrap { margin-right:var(--panel) }
     #full.docked { left:auto; width:var(--panel); border-left:1px solid var(--line) }
     #full.docked .factions { width:100% }
+    .docked #divider {
+      display:grid; place-items:center; position:absolute; inset:0 auto 0 -8px; width:16px;
+      z-index:1; cursor:col-resize; touch-action:none; outline:none;
+    }
+    #divider::before { content:""; width:5px; height:56px; border-radius:6px; background:var(--muted); box-shadow:0 0 0 3px var(--card) }
+    #divider:is(:hover,:focus-visible,.dragging)::before { background:var(--brand); width:7px; height:74px }
+    #divider:is(:hover,:focus-visible,.dragging)::after { content:""; position:absolute; inset:0 auto; width:2px; background:var(--brand) }
+    #divider.dragging ~ iframe { pointer-events:none }
+    body:has(#divider.dragging) { cursor:col-resize; user-select:none }
   }
-  :root { --panel:clamp(390px,35vw,640px) }
   @media(max-width:1070px) { #expand { display:none } }
   @media(max-width:900px) {
     .app { grid-template:56px minmax(0,1fr) / minmax(0,1fr) }
@@ -347,6 +356,8 @@
   </div>
 </div>
 <section class="full" id="full" hidden>
+  <div id="divider" role="separator" aria-orientation="vertical" aria-label="Jelly preview width"
+    aria-controls="full" tabindex="0" title="Drag or use arrow keys to resize. Double-click to reset."></div>
   <div class="fbar">
     <div class="viewer-nav"><button class="btn" id="back" title="Back to the list (Esc)">← Back</button>
       <button class="btn" id="previous" aria-label="Previous jelly">↑</button>
@@ -1111,8 +1122,67 @@
     $("navigation").setAttribute("aria-expanded", String(on));
   }
   const wide = matchMedia("(min-width:1071px)");
+  const divider = $("divider");
+  const panelKey = "jelly.previewRatio";
+  let ratio = null, drag = null;
+  try {
+    const saved = Number(localStorage.getItem(panelKey));
+    if (saved > 0 && saved < 1) ratio = saved;
+  } catch {}
+
+  // Keep the preferred ratio across displays, even when a smaller window clamps it.
+  function sizePanel(requested) {
+    if (!wide.matches) return;
+    const min = 390, max = innerWidth - $("rail").offsetWidth - 350;
+    const initial = Math.min(768, Math.max(468, innerWidth * .42));
+    const width = Math.round(Math.max(min, Math.min(max, requested ?? (ratio ? ratio * innerWidth : initial))));
+    document.documentElement.style.setProperty("--panel", width + "px");
+    divider.setAttribute("aria-valuemin", min);
+    divider.setAttribute("aria-valuemax", max);
+    divider.setAttribute("aria-valuenow", width);
+    divider.setAttribute("aria-valuetext", width + " pixels");
+    return width;
+  }
+  function savePanel(width) {
+    ratio = width ? width / innerWidth : null;
+    try {
+      if (ratio) localStorage.setItem(panelKey, String(ratio));
+      else localStorage.removeItem(panelKey);
+    } catch {}
+    sizePanel();
+  }
+  divider.onpointerdown = e => {
+    if (drag || !e.isPrimary || e.button !== 0) return;
+    divider.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, x: e.clientX, width: $("full").offsetWidth };
+    divider.classList.add("dragging");
+  };
+  divider.onpointermove = e => {
+    if (drag?.id === e.pointerId) sizePanel(drag.width + drag.x - e.clientX);
+  };
+  divider.onpointerup = e => {
+    if (drag?.id === e.pointerId && drag.x !== e.clientX) savePanel(sizePanel(drag.width + drag.x - e.clientX));
+  };
+  divider.onlostpointercapture = e => {
+    if (drag?.id !== e.pointerId) return;
+    drag = null;
+    divider.classList.remove("dragging");
+    sizePanel();
+  };
+  divider.ondblclick = () => savePanel(null);
+  divider.onkeydown = e => {
+    const width = $("full").offsetWidth, step = e.shiftKey ? 80 : 24;
+    const target = { ArrowLeft: width + step, ArrowRight: width - step, Home: 0, End: innerWidth };
+    if (e.key === "Enter") savePanel(null);
+    else if (Object.hasOwn(target, e.key)) savePanel(sizePanel(target[e.key]));
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  addEventListener("resize", () => { if (full) sizePanel(); });
   wide.onchange = () => dock(!!full && !!history.state?.split);
   function dock(on) {
+    if (on) sizePanel();
     $("full").classList.toggle("docked", on);
     $("app").classList.toggle("preview", on);
     $("expand").textContent = on ? "Expand" : "Split view";
