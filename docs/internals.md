@@ -238,6 +238,12 @@ this in memory by socket and drops it when the socket closes. `look`, `ask` and
 uses the same live frame as full size, so expanding it preserves form input
 and does not open another connection. People on a share link are not counted.
 
+On screens at least 1071 pixels wide, the split preview starts at 42% of
+the window, bounded to 468–768 pixels. Drag its left edge or focus the divider
+and use the left and right arrow keys to resize. The browser remembers the
+preferred proportion, leaving at least 350 pixels for the list. Double-click
+the divider or press Enter on it to restore the default.
+
 Pulse filters the current project, search and owner selection locally. Each
 counter counts matching jellies once. Unread follows the page's existing
 shared seen versions. Favorites are local to the browser and selected profile,
