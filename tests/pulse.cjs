@@ -36,6 +36,19 @@ async function test() {
     await page.click('[data-group="asks"]');
     assert.equal(await rows.count(), 1);
     await page.click(".favorite");
+    // Sample the motion during the click and popstate events, before a slow
+    // browser can finish the transition while the test runner is waiting.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.evaluate(() => {
+      window.slides = [];
+      function record() {
+        const panel = document.getElementById("full");
+        const frames = panel.getAnimations()[0]?.effect.getKeyframes();
+        if (frames) window.slides.push(frames.map(f => f.transform));
+      }
+      addEventListener("click", e => { if (e.target.closest(".row")) record(); });
+      addEventListener("popstate", record);
+    });
     await page.click(".row .open");
     await page.waitForSelector("#full.docked iframe");
     const frame = page.frameLocator("#full iframe");
@@ -66,6 +79,24 @@ async function test() {
     assert.equal(await frame.locator("body").getAttribute("data-test"), "preserved");
     await page.click("#expand");
     assert.equal(await width(), 622);
+    await page.click("#back");
+    await page.waitForSelector("#full", {state:"hidden"});
+    const slides = await page.evaluate(() => window.slides);
+    assert.equal(slides.length, 2);
+    assert.deepEqual(slides[0], ["translateX(538px)", "translateX(0px)"]);
+    assert.deepEqual(slides[1], ["translateX(0px)", "translateX(622px)"]);
+    // Reopen while closing. The old exit callback must leave the new frame alone.
+    await page.click(".row .open");
+    await page.evaluate(() => new Promise(resolve => {
+      addEventListener("popstate", () => {
+        document.querySelector(".row .open").click();
+        resolve();
+      }, {once:true});
+      history.back();
+    }));
+    await page.waitForSelector("#full.docked:not([inert]) iframe");
+    await page.locator("#full").evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+    assert.equal(await page.locator("#full iframe").count(), 1);
     await page.click("#back");
     await page.waitForSelector("#full", {state:"hidden"});
     await page.reload();
@@ -110,6 +141,11 @@ async function test() {
         await page.click("#navigation");
         await page.click("#fold");
         await page.click("#shade", {position: {x: 350, y: 80}});
+        await page.locator("#rail").waitFor({state:"hidden"});
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.click("#navigation");
+        assert.equal(await page.locator("#rail").evaluate(el => el.getAnimations().length), 0);
+        await page.click("#navigation");
         assert.ok(await page.locator("#rail").isHidden());
       }
       assert.ok(await page.evaluate(() => ["list","app"].every(id => {
@@ -117,6 +153,10 @@ async function test() {
         return el.scrollWidth <= el.clientWidth + 1;
       })), "horizontal overflow at " + width);
     }
+    await page.click(".row .open");
+    assert.equal(await page.locator("#full").evaluate(el => el.getAnimations().length), 0);
+    await page.click("#back");
+    await page.waitForSelector("#full", {state:"hidden"});
     await page.click('[data-name="studio:legacy"] .dots');
     await page.click('[data-m="archive"]');
     await page.waitForSelector('[data-name="studio:legacy"]', {state:"detached"});
