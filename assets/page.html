@@ -246,7 +246,8 @@
   .rail .pn { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
   .rail .ct { color:inherit; font-size:12px; font-variant-numeric:tabular-nums }
   .rail button#fold { color:var(--jy-rail-muted); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.1em; margin-top:14px; justify-content:space-between }
-  .rail #manage { margin:20px 0 0; font-size:13px }
+  .rail #manage { margin:20px 0 0 }
+  .rail :is(#manage, #studioOpen) { font-size:13px }
   .rail .pin { color:var(--ink) }
   .rail .hint, .rail .padd { color:var(--jy-rail-muted) }
   .listwrap { min-width:0; grid-template-columns:minmax(0,1fr); container-type:inline-size }
@@ -780,11 +781,12 @@
       const count = id === "archive" ? archived.length : live.filter(match).length;
       return `<button data-group="${id}" class="${id === active ? "on" : ""}">${icon(id === "attention" ? "asks" : id === "household" ? "home" : id)}<span class="pn">${esc(id === "home" ? "Home" : label)}</span><span class="ct">${count}</span></button>`;
     }).join("");
-    const rail = `${nav}<button id="studioOpen">${icon("studio")}<span class="pn">Template Studio</span></button><button id="fold" aria-expanded="${!ui.fold}">Projects ${icon(ui.fold ? "down" : "up")}</button>` +
+    const rail = `${nav}<button id="fold" aria-expanded="${!ui.fold}">Projects ${icon(ui.fold ? "down" : "up")}</button>` +
       (ui.fold ? "" : (PROJECT ? link("/", "All projects", jellies, false) : "") +
         names.map(p => `<div class="studioProject" data-project="${esc(p)}">${link(`/p/${enc(p)}`, p, jellies.filter(j => j.project === p), p === PROJECT)}<button aria-label="Options for ${esc(p)}" aria-haspopup="dialog" class="studioOptions">⋯</button></div>`).join("") +
         (ui.edit ? `<input class="pin" id="newproject" value="${esc(ui.edit.value)}" placeholder="Name, then Enter" aria-label="Name of the new project" autocomplete="off"><div class="hint">a-z, 0-9, - and _</div>` : `<button class="padd" id="addproject">+ New project</button>`)) +
-      `<button id="manage">${icon("mine")}${members.length ? "Manage household" : "Set up household"}</button>`;
+      `<button id="manage">${icon("mine")}${members.length ? "Manage household" : "Set up household"}</button>` +
+      `<button id="studioOpen">${icon("studio")}<span class="pn">Template Studio</span></button>`;
     const ownerOptions = ["", ...members, "household", "unassigned"].map(n => `<option value="${esc(n)}"${n === ownerFilter ? " selected" : ""}>${!n ? "All owners" : esc(ownerName(n === "unassigned" ? null : n))}</option>`).join("");
     if (ownerOptions !== drawn.owners) {
       drawn.owners = ownerOptions;
