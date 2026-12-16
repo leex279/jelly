@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Videoschnitt · Feedback</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;font:15px/1.5 system-ui,sans-serif;color:#f0f3f7;background:#10141c;--line:#313b48;--accent:#94efd0;--muted:#acb8ca}
+body{margin:0}main{max-width:1550px;margin:auto;padding:20px 3% 110px}
+header,.row,.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+header{margin-bottom:20px}
+h1,h2,p{margin:0}h1{font-size:clamp(23px,3vw,34px);line-height:1.2;letter-spacing:-.04em;margin:6px 0;overflow-wrap:anywhere}
+h2{font-size:18px}small,.hint{color:var(--muted);font-size:13px}
+.brand{text-transform:uppercase;letter-spacing:.14em;font-size:12px;font-weight:750;color:var(--accent)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(310px,29%);gap:22px;align-items:start}
+video{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#050609;border-radius:14px;max-height:68vh}
+button,select,textarea,a{font:inherit;font-weight:550;color:inherit;background:#212936;border:1px solid #394658;padding:10px 13px;border-radius:10px;cursor:pointer;text-decoration:none}
+button,select,a{font-size:14px}
+button:hover,a:hover,select:hover{border-color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+.primary,[aria-pressed=true]{color:#102a23;background:var(--accent);border-color:transparent}
+textarea{display:block;width:100%;margin:12px 0;resize:vertical;cursor:text;background:#121822;font-weight:400}
+textarea::placeholder{color:var(--muted)}
+aside,form,#empty{border:1px solid var(--line);background:#191f29;border-radius:16px;padding:18px}
+#empty{padding:42px 24px;text-align:center}
+#empty a{display:inline-block;margin-top:18px}
+#bar{padding:12px 0}
+#bar button{font-variant-numeric:tabular-nums}
+#markers{height:13px;margin:9px 5px 0;position:relative;background:#354154;border-radius:6px}
+#markers button{position:absolute;top:-2px;transform:translateX(-50%);padding:0;width:10px;height:17px;border-radius:4px;background:var(--accent);border:1px solid #10242d}
+#markers .change{background:#ffad84}#markers .question{background:#a99df7}
+#status{display:inline-block;color:var(--accent);font-weight:650}
+#status.changes,.change strong{color:#ffb692}.question strong{color:#c3b4ff}.good strong{color:var(--accent)}
+#notes{max-height:49vh;overflow:auto;margin:15px 0;scrollbar-width:thin}
+.note{display:block;background:none;width:100%;text-align:left;border:none;border-top:1px solid var(--line);padding:14px 5px;overflow-wrap:anywhere;font-weight:400;border-radius:0}
+.note:hover{background:#222d3a}
+.note span{display:block;white-space:pre-wrap;margin:6px 0}
+time{font-variant-numeric:tabular-nums;color:var(--accent)}
+footer{border-top:1px solid var(--line);padding-top:16px;display:grid;gap:10px}
+#feedback{margin-top:10px;color:var(--accent);overflow-wrap:anywhere}
+#stamp{font-size:16px;font-weight:700}
+#kinds{margin-top:12px;gap:6px}
+#kinds button{flex:auto}
+#videoError{color:#ffb692}
+[hidden]{display:none!important}
+@media(max-width:890px){.layout{grid-template-columns:1fr}#notes{max-height:none}#bar{gap:6px}header{gap:8px}main{padding-top:14px}form,aside{padding:14px}button,select,a{font-size:14px;padding:10px}#bar .tools{gap:5px}}
+</style>
+<main>
+<header>
+<div><div class="brand">Jelly &nbsp; / &nbsp; Videoschnitt</div><h1 id="title">Dein Video</h1>
+<div id="status" role="status"></div></div>
+<div class="tools"><label>Profil <select id="person"><option value="">Wählen …</option></select></label>
+<select id="versions" aria-label="Videoversion"></select><a id="upload">+ Version</a></div>
+</header>
+<section id="empty" hidden><h2>Dein erster Schnitt</h2><p>Lade eine MP4-Datei hoch. Danach kannst du einzelne Stellen direkt im Video besprechen.</p><a id="first" class="primary">Video auswählen</a></section>
+<div class="layout" hidden>
+<section>
+<video id="video" playsinline controls preload="metadata"></video>
+<p id="videoError" role="alert" hidden>Video nicht verfügbar. Prüfe dein Heimnetz oder versuche eine MP4-Datei mit H.264.</p>
+<div id="markers" aria-label="Markierte Stellen"></div>
+<div class="row" id="bar">
+<div class="tools"><button id="minus">−5 s</button><button id="plus">+5 s</button>
+<select id="speed" aria-label="Abspielgeschwindigkeit"><option>0.5×</option><option>0.75×</option><option selected>1×</option><option>1.25×</option><option>1.5×</option><option>2×</option></select></div>
+<button id="mark">Pause &amp; Zeit merken</button>
+</div>
+<form>
+<div class="row"><label for="text"><b>Feedback an dieser Stelle</b></label><time id="stamp">00:00</time></div>
+<div class="tools" id="kinds"><button type="button" data-kind="good">Gefällt mir</button><button type="button" data-kind="change">Ändern</button><button type="button" data-kind="question">Frage</button></div>
+<textarea id="text" rows="2" maxlength="2000" placeholder="Was möchtest du an dieser Stelle sagen?"></textarea>
+<div class="row"><small id="hint">Beim Schreiben hält das Video an.</small><button class="primary" id="save">Feedback speichern</button></div>
+</form>
+<p id="feedback" role="status"></p>
+</section>
+<aside>
+<div class="row"><h2>Rückmeldungen</h2><small id="count"></small></div>
+<div id="notes"></div>
+<footer><b>Dein Urteil für diese Version</b>
+<button data-status="approved">✓ Schnitt freigeben</button>
+<button data-status="changes">Änderungen nötig</button>
+<button data-status="pending">Noch offen</button>
+<p class="hint">Dein Feedback wird sofort gespeichert. Mit „Send“ gibst du dem wartenden Agenten Bescheid. Eine Freigabe veröffentlicht nichts.</p></footer>
+</aside>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const video=$('video'), versions=$('versions'), person=$('person')
+const labels={good:'Gefällt mir',change:'Ändern',question:'Frage'}
+const verdicts={approved:'Schnitt freigegeben',changes:'Änderungen nötig',pending:'Prüfung offen'}
+const stamp=s=>[Math.floor(s/60),Math.floor(s%60)].map(n=>String(n).padStart(2,'0')).join(':')
+const actor=by=>by==='person'?'Gast':by.replace(/^person:/,'')
+let src='', kind='good', frozen=null, busy=false
+const current=()=>jelly.state.versions.find(v=>v.src===src)
+const notice=t=>$('feedback').textContent=t
+const element=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
+$('first').href=$('upload').href='/files/?jelly='+encodeURIComponent(jelly.name)
+fetch('/api/household').then(r=>r.json()).then(({members})=>{
+  for(const name of members)person.add(new Option(name,name))
+  person.value=jelly.person.name
+  person.parentElement.hidden=!members.length
+}).catch(()=>{person.parentElement.hidden=true})
+person.onchange=()=>{jelly.person.name=person.value}
+function clock(){
+  $('stamp').textContent=stamp(frozen??video.currentTime)
+}
+function freeze(){
+  video.pause()
+  frozen=video.currentTime
+  clock()
+  $('hint').textContent='Zeit gemerkt. Mit „Pause & Zeit merken“ setzt du sie neu.'
+}
+function seek(t){
+  video.pause()
+  video.currentTime=Math.max(0,Math.min(t,video.duration||t))
+  if(!$('text').value)frozen=null
+  clock()
+}
+$('mark').onclick=()=>{freeze();$('text').focus()}
+$('minus').onclick=()=>seek(video.currentTime-5)
+$('plus').onclick=()=>seek(video.currentTime+5)
+$('text').onfocus=()=>{if(frozen===null)freeze()}
+video.ontimeupdate=clock
+video.onerror=()=>{$('videoError').hidden=false}
+video.onloadedmetadata=()=>{video.playbackRate=parseFloat($('speed').value);markers()}
+$('speed').onchange=()=>video.playbackRate=parseFloat($('speed').value)
+function choose(k){
+  kind=k
+  for(const b of document.querySelectorAll('[data-kind]'))b.setAttribute('aria-pressed',b.dataset.kind===kind)
+  $('text').required=kind!=='good'
+}
+for(const b of document.querySelectorAll('[data-kind]'))b.onclick=()=>{
+  choose(b.dataset.kind)
+  if(frozen===null)freeze()
+}
+function markers(){
+  $('markers').replaceChildren()
+  if(!video.duration||!current())return
+  for(const note of current().notes){
+    const pin=element('button','')
+    pin.className=note.kind
+    pin.title=stamp(note.seconds)+' · '+labels[note.kind]
+    pin.setAttribute('aria-label',pin.title)
+    pin.style.left=Math.min(100,note.seconds/video.duration*100)+'%'
+    pin.onclick=()=>seek(note.seconds)
+    $('markers').append(pin)
+  }
+}
+function draw(){
+  const cuts=jelly.state.versions
+  if(!current())src=cuts.at(-1)?.src||''
+  const v=current()
+  $('empty').hidden=!!v
+  document.querySelector('.layout').hidden=!v
+  versions.hidden=!v
+  if(!v){video.pause();return}
+  versions.replaceChildren(...cuts.map((c,i)=>new Option('Version '+(i+1)+(i===cuts.length-1?' · neueste':''),c.src,false,c.src===src)))
+  if(video.getAttribute('src')!==src){
+    $('videoError').hidden=true
+    video.src=src
+    frozen=null
+    $('text').value=''
+    choose('good')
+    notice('')
+  }
+  $('title').textContent=v.title
+  const status=v.verdict?.status||'pending'
+  $('status').className=status
+  $('status').textContent=verdicts[status]+(v.verdict?' · '+actor(v.verdict.by):'')
+  for(const b of document.querySelectorAll('[data-status]'))b.setAttribute('aria-pressed',b.dataset.status===status)
+  $('count').textContent=v.notes.length+' · V'+(cuts.indexOf(v)+1)
+  $('notes').replaceChildren()
+  if(!v.notes.length)$('notes').append(element('p','Noch keine Kommentare. Tippe beim Anschauen auf „Pause & Zeit merken“.'))
+  for(const n of [...v.notes].sort((a,b)=>a.seconds-b.seconds)){
+    const b=element('button','')
+    b.className='note '+n.kind
+    b.append(element('time','▶ '+stamp(n.seconds)+'  '),element('strong',labels[n.kind]),element('span',n.text),element('small',actor(n.by)))
+    b.onclick=()=>{seek(n.seconds);video.scrollIntoView({block:'nearest'})}
+    $('notes').append(b)
+  }
+  markers()
+}
+versions.onchange=()=>{
+  if($('text').value.trim()&&!confirm('Version wechseln und den ungespeicherten Entwurf verwerfen?')){versions.value=src;return}
+  src=versions.value
+  draw()
+}
+async function submit(verb,args){
+  if(busy)return
+  if(person.options.length>1&&!person.value){person.focus();notice('Bitte wähle zuerst dein Profil.');return}
+  busy=true
+  versions.disabled=true
+  try{
+    await jelly.do(verb,{src,...args})
+    if(verb==='feedback'){
+      $('text').value=''
+      frozen=null
+      $('hint').textContent='Beim Schreiben hält das Video an.'
+      clock()
+    }
+    notice('Gespeichert ✓')
+  }catch(e){notice(e.message)}
+  finally{busy=false;versions.disabled=false}
+}
+document.querySelector('form').onsubmit=e=>{
+  e.preventDefault()
+  video.pause()
+  submit('feedback',{seconds:frozen??video.currentTime,kind,text:$('text').value})
+}
+for(const b of document.querySelectorAll('[data-status]'))b.onclick=()=>submit('decide',{status:b.dataset.status})
+jelly.onState(draw)
+</script></html>
