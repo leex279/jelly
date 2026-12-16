@@ -163,6 +163,35 @@ Use `jelly project --json` to see preferences. `jelly make NAME` uses the projec
 default when no source is given. An explicit source wins. Trusted catalogs
 are installed with the CLI and their saved templates appear in Studio.
 
+### Built-in library
+
+Studio includes ten designs. In **Designs**, choose a shared example under
+**Preview with** to compare palettes, type, corners and backgrounds on the
+same content. Select a card for a side-by-side preview before applying it.
+
+| Design | Good for | Sample recipe |
+|---|---|---|
+| Archon | Engineering workflows and service handoffs | `architecture` |
+| DIY Smart Code | Technical video planning | `storyboard` |
+| Confetti | Playful practice | `flashcards` |
+| Field Notes | Guided study | `lesson` |
+| Blueprint | Local and internet routing | `network` |
+| Boardroom | Weighted decisions | `matrix` |
+| Atelier | Comparing product screens | `mockup` |
+| Terminal | Before-and-after measurements | `experiment` |
+| Glacier | Milestones and task progress | `roadmap` |
+| Press | Branching user journeys | `wireflow` |
+
+These recipes use project design tokens. Existing jellies with their own
+styling keep it. A household design with the same name takes precedence.
+Removing the unused household override reveals the built-in design again.
+
+```sh
+jelly --project learning design --use blueprint
+jelly --project learning make home-lan --recipe network
+jelly recipes network
+```
+
 ### Decisions in chat
 
 When a person decides in chat, the agent checks `jelly waiting NAME --json`

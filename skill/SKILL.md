@@ -393,6 +393,20 @@ a jelly another agent made.
 
 ## Recipes
 
+Use the project-aware recipes when they fit. Read the guide with
+`jelly recipes NAME` and replace the example data with the person's topic.
+
+- Teach in steps with `lesson` or practice recall with `flashcards`.
+- Follow a service request with `architecture` or compare packet paths with `network`.
+- Try two layouts with `mockup` or walk a branching journey with `wireflow`.
+- Compare weighted options with `matrix` or paired measurements with `experiment`.
+- Sequence video beats with `storyboard` or track milestones with `roadmap`.
+
+These examples follow the selected project design. Preview styles in Studio
+or inspect `jelly design --list`. For example, `archon` uses dark workflow
+panels, `diy-smart-code` uses the channel's ink grid and cyan accents, and
+`confetti` uses bright rounded study cards. Change a project's design only on request.
+
 Starting points for jellies that are easy to get wrong, built into `jelly`: a
 view, verbs, an example state and a guide. Read the guide, make the jelly with
 your own state, and change the view and verbs as the job needs.

@@ -14,6 +14,53 @@ fn get(d: &Daemon, path: &str) -> Value {
 }
 
 #[test]
+fn studio_presets_preview_and_make_independent_project_aware_examples() {
+    let d = Daemon::start();
+    let library = get(&d, "/api/designs");
+    let presets = library.as_array().unwrap();
+    assert_eq!(presets.len(), 10);
+    for (recipe, verb, index) in [
+        ("lesson","choose",0), ("flashcards","flip",0), ("architecture","advance",0),
+        ("network","route",1), ("mockup","layout",1), ("wireflow","follow",0),
+        ("matrix","prioritize",1), ("experiment","inspect",0), ("storyboard","ready",0),
+        ("roadmap","toggle",0),
+    ] {
+        let preset = presets.iter().find(|p| p["example"] == recipe).unwrap();
+        let design = preset["name"].as_str().unwrap();
+        let preview = ureq::get(&format!("{}/api/preview/recipe/{recipe}?design={design}", d.url))
+            .call().unwrap().into_string().unwrap();
+        assert!(preview.contains("assets/design.css"));
+        run(&d, &["design","--use",design]);
+        run(&d, &["make",recipe,"--recipe",recipe]);
+        let path = format!("/api/jellies/learn:{recipe}");
+        let before = get(&d, &path);
+        assert!(before["template"].is_null());
+        let css = ureq::get(&format!("{}/j/learn:{recipe}/assets/design.css", d.url))
+            .call().unwrap().into_string().unwrap();
+        for token in ["--color-background:", "--color-primary:", "--font-display:", "--shape-radius:"] {
+            assert!(css.contains(token), "{design} needs {token}");
+        }
+        d.post(&format!("{path}/do"), json!({"by":"person","verb":verb,"args":{"index":index}}));
+        assert_ne!(before["state"], get(&d, &path)["state"], "{recipe}");
+        run(&d, &["undo", recipe]);
+        assert_eq!(before["state"], get(&d, &path)["state"], "{recipe} undo");
+    }
+}
+
+#[test]
+fn household_design_wins_over_preset_without_duplicating_it() {
+    let d = Daemon::start();
+    let url = format!("{}/api/designs/archon", d.url);
+    let original = ureq::get(&url).call().unwrap().into_string().unwrap();
+    assert!(ureq::delete(&url).call().is_err());
+    ureq::put(&url).send_string("# Household").unwrap();
+    assert_eq!(ureq::get(&url).call().unwrap().into_string().unwrap(), "# Household");
+    assert_eq!(get(&d, "/api/designs").as_array().unwrap().len(), 10);
+    ureq::delete(&url).call().unwrap();
+    assert_eq!(ureq::get(&url).call().unwrap().into_string().unwrap(), original);
+}
+
+#[test]
 fn explicit_chat_answer_clears_only_the_matching_ask() {
     let d = Daemon::start();
     run(&d, &["identity", "Thomas"]);

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" class="jy jy-guide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flashcards</title>
+<link rel="stylesheet" href="assets/design.css">
+<style>
+.deck { text-align:center; min-height:285px; align-content:center!important; box-shadow:0 7px var(--alt),0 14px var(--key); margin:12px 0 18px }
+.deck .row { justify-content:center } .deck h2 { padding:18px 0; font-size:clamp(28px,4.2vw,48px)!important }
+</style>
+</head>
+<body>
+<main><div id="view"></div><p role="alert"></p></main>
+<script>
+const esc = value => String(value ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const btn = (label, verb, index=0, selected=false, cls="") => `<button data-verb="${verb}" data-index="${index}" aria-pressed="${selected}" class="${cls}">${esc(label)}</button>`;
+const bar = percent => `<div class="strip"><i style="width:${Math.min(100,Math.max(0,Number(percent)||0))}%"></i></div>`;
+const head = (s,meta) => `<header>Flashcards <span>${esc(meta)}</span></header><h1>${esc(s.title)}</h1>`;
+function render(s){
+ const left=s.queue.length,c=s.cards[s.queue[0]];
+ return head(s,`${s.cards.length-left} / ${s.cards.length} learned`)+`<div class="stack">${bar(100*(1-left/s.cards.length))}
+ <section class="panel deck stack"><small>${!left?"COMPLETE":s.revealed?"ANSWER":"QUESTION"}</small>
+ <h2>${left?esc(c[Number(s.revealed)]):"All cards learned!"}</h2><div class="row">${!left?btn("Practice again","reset"):s.revealed?btn("Review again","rate",0)+btn("Got it ✓","rate",1,false,"cta"):btn("Reveal answer ↗","flip",0,false,"cta")}</div></section>
+ <p class="muted">${left} remaining · Recall the answer before you flip the card.</p></div>`
+}
+const view = document.getElementById("view");
+view.addEventListener("click", event => {
+  const b = event.target.closest("button[data-verb]");
+  if (b) jelly.do(b.dataset.verb, {index:Number(b.dataset.index)}).catch(e => {
+    document.querySelector("[role=alert]").textContent = e.message;
+  });
+});
+jelly.onState(state => {
+  const focus = document.activeElement?.dataset;
+  view.innerHTML = render(state);
+  if (focus?.verb) view.querySelector('button[data-verb="'+focus.verb+'"][data-index="'+focus.index+'"]')?.focus({preventScroll:true});
+});
+</script>
+</body></html>

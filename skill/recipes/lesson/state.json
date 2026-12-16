@@ -1,0 +1,37 @@
+{
+  "title": "Why does a browser cache help?",
+  "step": 0,
+  "choice": null,
+  "steps": [
+    {
+      "label": "First visit",
+      "body": "Your browser asks a server for a photo. The response includes both the image and instructions for how long it may be reused.",
+      "choices": [
+        "The browser stores a copy",
+        "The browser changes the original"
+      ],
+      "answer": 0,
+      "reason": "The server keeps the original. Your browser can reuse its copy."
+    },
+    {
+      "label": "Repeat visit",
+      "body": "You open the page again after a minute. The photo is still fresh and the browser has a cached copy.",
+      "choices": [
+        "It always downloads again",
+        "It can load the local copy"
+      ],
+      "answer": 1,
+      "reason": "Reusing a fresh response avoids a network round trip."
+    },
+    {
+      "label": "After expiry",
+      "body": "The saved response is now stale. The server provided a validator called an ETag.",
+      "choices": [
+        "Check whether it changed",
+        "Assume the image was deleted"
+      ],
+      "answer": 0,
+      "reason": "A conditional request can confirm the cached copy is still current."
+    }
+  ]
+}

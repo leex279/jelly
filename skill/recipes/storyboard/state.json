@@ -1,0 +1,35 @@
+{
+  "title": "Explain a cache in 30 seconds",
+  "scene": 0,
+  "ready": [],
+  "scenes": [
+    [
+      "Hook",
+      5,
+      "Same photo. Twice?",
+      "Why does this page feel instant the second time?",
+      "Split the frame between a slow first load and a fast repeat."
+    ],
+    [
+      "Reveal",
+      10,
+      "A copy nearby",
+      "The browser keeps a local copy of the image.",
+      "Zoom into the browser cache and highlight the saved file."
+    ],
+    [
+      "Demo",
+      11,
+      "One less round trip",
+      "When the copy is fresh, the browser can skip the network request.",
+      "Trace the first request, then show the second taking the short path."
+    ],
+    [
+      "Close",
+      4,
+      "Try a reload",
+      "Which files did your browser reuse?",
+      "End on the browser’s network panel."
+    ]
+  ]
+}

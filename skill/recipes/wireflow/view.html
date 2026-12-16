@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" class="jy jy-guide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>User journey</title>
+<link rel="stylesheet" href="assets/design.css">
+<style>
+.trail{display:grid;gap:6px;max-height:240px;overflow:auto}.trail span{color:var(--key)}
+</style>
+</head>
+<body>
+<main><div id="view"></div><p role="alert"></p></main>
+<script>
+const esc = value => String(value ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const btn = (label, verb, index=0, selected=false, cls="") => `<button data-verb="${verb}" data-index="${index}" aria-pressed="${selected}" class="${cls}">${esc(label)}</button>`;
+
+const head = (s,meta) => `<header>User journey <span>${esc(meta)}</span></header><h1>${esc(s.title)}</h1>`;
+function render(s){
+ const [title,copy,actions]=s.screens[s.now];
+ return head(s,`Screen ${s.now+1}`)+`<div class="split"><section class="panel stack"><small>LIVE WIREFRAME</small><h2>${esc(title)}</h2><p>${esc(copy)}</p>
+ ${actions.map(([label],i)=>btn(label+" →","follow",i,false,i?"":"cta")).join("")}
+ <div class="row">${s.history.length?btn("← Back","back")+btn("Restart","restart"):""}</div></section>
+ <div class="stack"><small>PATH TAKEN</small><div class="trail">${[...s.history,s.now].map((id,i)=>`<div class="${i===s.history.length?"callout":"muted"}">${id+1} · ${esc(s.screens[id][0])}</div>`).join("<span>↓</span>")}</div>
+ ${actions.length?`<small>POSSIBLE NEXT SCREENS</small>${actions.map(([,id])=>`<div class="panel">↳ ${esc(s.screens[id][0])}</div>`).join("")}`:"<b>Journey complete ✓</b>"}</div></div>`
+}
+const view = document.getElementById("view");
+view.addEventListener("click", event => {
+  const b = event.target.closest("button[data-verb]");
+  if (b) jelly.do(b.dataset.verb, {index:Number(b.dataset.index)}).catch(e => {
+    document.querySelector("[role=alert]").textContent = e.message;
+  });
+});
+jelly.onState(state => {
+  const focus = document.activeElement?.dataset;
+  view.innerHTML = render(state);
+  if (focus?.verb) view.querySelector('button[data-verb="'+focus.verb+'"][data-index="'+focus.index+'"]')?.focus({preventScroll:true});
+});
+</script>
+</body></html>

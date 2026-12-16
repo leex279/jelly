@@ -1109,8 +1109,16 @@ async fn use_design(State(app): State<Shared>, Path(project): Path<String>, Json
 
 /// Every named design and the projects that use it.
 async fn designs(State(app): State<Shared>) -> Json<Value> {
-    Json(json!(app.store.lock().expect("store lock").designs().into_iter()
-        .map(|(name, projects)| json!({"name": name, "projects": projects})).collect::<Vec<_>>()))
+    let store = app.store.lock().expect("store lock");
+    Json(json!(store.designs().into_iter().map(|(name, projects)| {
+        let mut row = json!({"name": name, "projects": projects});
+        if let Some(md) = crate::design::preset(&name).filter(|md| store.design(&name).as_deref().ok() == Some(*md)) {
+            for (field, prefix) in [("title","name: "), ("about","description: "), ("example","example: ")] {
+                row[field] = json!(md.lines().find_map(|line| line.strip_prefix(prefix)));
+            }
+        }
+        row
+    }).collect::<Vec<_>>()))
 }
 
 async fn get_named_design(State(app): State<Shared>, Path(name): Path<String>) -> Result<Response, ApiError> {

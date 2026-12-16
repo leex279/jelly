@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" class="jy jy-guide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video storyboard</title>
+<link rel="stylesheet" href="assets/design.css">
+<style>
+.screen { padding:24px; min-height:240px; border-radius:var(--round); background:linear-gradient(145deg,var(--wash) 65%,var(--panel) 65%); display:flex; flex-direction:column; justify-content:space-between; border:1px solid var(--key) }
+.screen h2{font-size:clamp(35px,5vw,60px)!important;letter-spacing:-.05em!important}.timeline{display:flex;gap:6px;flex-wrap:wrap}.timeline>div{min-width:100px!important}.timeline button{width:100%;height:100%;border-top:5px solid var(--alt)!important}
+</style>
+</head>
+<body>
+<main><div id="view"></div><p role="alert"></p></main>
+<script>
+const esc = value => String(value ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const btn = (label, verb, index=0, selected=false, cls="") => `<button data-verb="${verb}" data-index="${index}" aria-pressed="${selected}" class="${cls}">${esc(label)}</button>`;
+
+const head = (s,meta) => `<header>Video storyboard <span>${esc(meta)}</span></header><h1>${esc(s.title)}</h1>`;
+function render(s){
+ const [beat,length,overlay,voice,visual]=s.scenes[s.scene],duration=arr=>arr.reduce((a,x)=>a+Number(x[1]),0),start=duration(s.scenes.slice(0,s.scene));
+ return head(s,`${duration(s.scenes)}s · ${s.ready.length} ready`)+`<div class="stack"><div class="split">
+ <div class="screen"><small>●　${start}s — ${start+Number(length)}s</small><h2>${esc(overlay)}</h2><div class="strip"><i style="width:${100*(s.scene+1)/s.scenes.length}%"></i></div></div>
+ <div class="stack"><h2>${esc(beat)} · ${+length}s</h2><small>VOICEOVER</small><p>${esc(voice)}</p><small>VISUAL</small><p>${esc(visual)}</p>${btn(s.ready.includes(s.scene)?"Ready ✓":"Mark ready","ready",0,s.ready.includes(s.scene))}</div></div>
+ <div class="timeline">${s.scenes.map(([x,d],i)=>`<div style="flex:${Number(d)}">${btn(`${i+1} · ${x} / ${d}s`,"select",i,i===s.scene)}</div>`).join("")}</div></div>`
+}
+const view = document.getElementById("view");
+view.addEventListener("click", event => {
+  const b = event.target.closest("button[data-verb]");
+  if (b) jelly.do(b.dataset.verb, {index:Number(b.dataset.index)}).catch(e => {
+    document.querySelector("[role=alert]").textContent = e.message;
+  });
+});
+jelly.onState(state => {
+  const focus = document.activeElement?.dataset;
+  view.innerHTML = render(state);
+  if (focus?.verb) view.querySelector('button[data-verb="'+focus.verb+'"][data-index="'+focus.index+'"]')?.focus({preventScroll:true});
+});
+</script>
+</body></html>

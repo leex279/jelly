@@ -72,3 +72,44 @@ html.jy.pulse {
   --jy-comment: light-dark(#7952bc, #cfb1ff); --jy-favorite: light-dark(#a36900, #ffd166);
   --jy-pink: light-dark(#be447f, #ff91c9);
 }
+
+/* Project-aware recipe frames opt in explicitly. The project's DESIGN.md supplies
+   the palette. Without it these follow the reader's Jelly theme. */
+html.jy.jy-guide {
+  --paper:var(--color-background,var(--jy-page)); --panel:var(--color-surface,var(--jy-card));
+  --ink:var(--color-text,var(--jy-ink)); --quiet:var(--color-muted,var(--jy-muted));
+  --key:var(--color-primary,var(--jy-brand-text)); --alt:var(--color-secondary,var(--jy-info,var(--jy-brand)));
+  --contrast:var(--color-on-primary,var(--jy-card)); --rule:color-mix(in srgb,var(--ink) 14%,transparent);
+  --wash:color-mix(in srgb,var(--key) 9%,var(--panel)); --round:var(--shape-radius,15px);
+  --display:var(--font-display,system-ui); --mono:var(--font-mono,ui-monospace,monospace);
+  background-color:var(--paper);
+  background-image:var(--shape-pattern,none);
+  background-size:32px 32px;
+  background-position:50% 0;
+  color:var(--ink); font:16px/1.5 var(--font-body,system-ui);
+}
+.jy-guide body { margin:0; color:inherit; font:inherit; background:transparent }
+.jy-guide main { padding:clamp(16px,4vw,48px); max-width:1100px; margin:auto; overflow-wrap:anywhere }
+.jy-guide main * { box-sizing:border-box; min-width:0 }
+.jy-guide main :is(h1,h2,h3,p) { margin:0; text-wrap:pretty }
+.jy-guide main h1 { font:800 clamp(30px,5vw,56px)/1.07 var(--display); letter-spacing:-.043em; margin:14px 0 24px; text-wrap:balance }
+.jy-guide main h2 { font:700 clamp(21px,3vw,34px)/1.18 var(--display); letter-spacing:-.025em }
+.jy-guide main :is(small,header) { font:600 12px/1.4 var(--mono); letter-spacing:.045em; color:var(--quiet) }
+.jy-guide main header { display:flex; align-items:center; gap:12px; text-transform:uppercase; color:var(--key) }
+.jy-guide main header:before { content:""; width:38px; height:6px; background:linear-gradient(90deg,var(--key),var(--alt)); border-radius:var(--round) }
+.jy-guide main header span { margin-left:auto; color:var(--quiet) }
+.jy-guide main .panel { padding:clamp(14px,2.4vw,30px); border:1px solid var(--rule); border-radius:var(--round); background:var(--panel) }
+.jy-guide main .stack { display:grid; gap:16px; align-content:start; grid-template-columns:minmax(0,1fr) }
+.jy-guide main .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+.jy-guide main .split { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px }
+.jy-guide main button { cursor:pointer; padding:11px 16px; border:1px solid var(--rule); border-radius:var(--round); background:var(--panel); font:600 15px/1.35 var(--font-body,system-ui); color:var(--ink); text-align:left; overflow-wrap:anywhere }
+.jy-guide main button:hover,.jy-guide main button[aria-pressed=true] { border-color:var(--key); color:var(--key); background:var(--wash) }
+.jy-guide main button:focus-visible { outline:3px solid var(--key); outline-offset:3px }
+.jy-guide main button.cta { color:var(--contrast); background:var(--key) }
+.jy-guide main .muted { color:var(--quiet) }
+.jy-guide main .key { color:var(--key) }
+.jy-guide main .strip { height:8px; background:var(--rule); border-radius:var(--round); overflow:hidden }
+.jy-guide main .strip i { display:block; height:100%; background:linear-gradient(90deg,var(--key),var(--alt)) }
+.jy-guide main .callout { padding:15px 20px; border-left:4px solid var(--key); background:var(--wash); border-radius:var(--round) }
+.jy-guide main svg { display:block; width:100%; max-height:330px }
+@media(max-width:620px){.jy-guide main .split { grid-template-columns:1fr }}

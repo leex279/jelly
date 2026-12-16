@@ -1,0 +1,52 @@
+{
+  "title": "Build a study companion",
+  "phase": 1,
+  "phases": [
+    [
+      "Discover",
+      "Pick one learning problem",
+      [
+        [
+          "Talk to two learners",
+          true
+        ],
+        [
+          "Choose a topic",
+          true
+        ]
+      ]
+    ],
+    [
+      "Prototype",
+      "Make one lesson playable",
+      [
+        [
+          "Write the first lesson",
+          true
+        ],
+        [
+          "Add recall cards",
+          false
+        ],
+        [
+          "Test on a phone",
+          false
+        ]
+      ]
+    ],
+    [
+      "Pilot",
+      "Find out what sticks",
+      [
+        [
+          "Invite three learners",
+          false
+        ],
+        [
+          "Check recall after a week",
+          false
+        ]
+      ]
+    ]
+  ]
+}

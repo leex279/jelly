@@ -5,6 +5,24 @@
 /// The name a jelly reaches its project's design by: `assets/design.css`.
 pub const ASSET: &str = "design.css";
 
+/// Built into the binary. A household file of the same name takes precedence.
+pub const PRESETS: &[(&str, &str)] = &[
+    ("archon", include_str!("../assets/designs/archon.md")),
+    ("diy-smart-code", include_str!("../assets/designs/diy-smart-code.md")),
+    ("confetti", include_str!("../assets/designs/confetti.md")),
+    ("field-notes", include_str!("../assets/designs/field-notes.md")),
+    ("blueprint", include_str!("../assets/designs/blueprint.md")),
+    ("boardroom", include_str!("../assets/designs/boardroom.md")),
+    ("atelier", include_str!("../assets/designs/atelier.md")),
+    ("terminal", include_str!("../assets/designs/terminal.md")),
+    ("glacier", include_str!("../assets/designs/glacier.md")),
+    ("press", include_str!("../assets/designs/press.md")),
+];
+
+pub fn preset(name: &str) -> Option<&'static str> {
+    PRESETS.iter().find(|(id, _)| *id == name).map(|(_, md)| *md)
+}
+
 /// The tokens as a stylesheet a view can link.
 pub fn stylesheet(md: &str) -> String {
     format!(":root {{\n{}}}\n", css_vars(md))

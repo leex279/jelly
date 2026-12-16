@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" class="jy jy-guide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design mockup</title>
+<link rel="stylesheet" href="assets/design.css">
+<style>
+.phone{width:min(360px,100%);margin:auto}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:16px}
+article{display:flex;align-items:center;gap:12px;flex-wrap:wrap}article b,article small{display:block} article button{margin-left:auto}
+.tiles article{display:grid;grid-template-columns:1fr;gap:12px}.tiles button{margin:0}.cover{background:radial-gradient(circle at 75% 20%,var(--alt) 20%,transparent 21%),var(--key);color:var(--contrast);font:700 22px var(--mono);padding:10px;border-radius:var(--round)}
+.tiles .cover{height:106px;font-size:38px;display:grid;align-content:end}.tiles article:nth-child(2n) .cover{background:repeating-linear-gradient(45deg,var(--wash) 0 15px,var(--panel) 15px 34px);color:var(--ink)}.tiles article:nth-child(3n) .cover{background:linear-gradient(130deg,var(--key) 62%,var(--alt) 62%)}
+</style>
+</head>
+<body>
+<main><div id="view"></div><p role="alert"></p></main>
+<script>
+const esc = value => String(value ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const btn = (label, verb, index=0, selected=false, cls="") => `<button data-verb="${verb}" data-index="${index}" aria-pressed="${selected}" class="${cls}">${esc(label)}</button>`;
+
+const head = (s,meta) => `<header>Design mockup <span>${esc(meta)}</span></header><h1>${esc(s.title)}</h1>`;
+function render(s){
+ const item=s.items[s.selected];
+ return head(s,s.phone?"Mobile":"Desktop")+`<div class="stack"><div class="row">${["Gallery","List"].map((x,i)=>btn(x,"layout",i,i===s.layout)).join("")}${btn(s.phone?"Show desktop":"Show mobile","device")}</div>
+ <section class="panel stack ${s.phone?"phone":""}"><small>●　${esc(s.product)}</small>
+ ${item?`<h2>${esc(item[1])}</h2><p class="callout">${esc(s.confirmation)} · ${esc(item[2])}</p>${btn("← Back","back")}`:
+ `<h2>${esc(s.headline)}</h2><div class="${s.layout?"stack":"tiles"}">${s.items.map(([id,n,d],i)=>`<article><div class="cover">${esc(id)}</div><div><b>${esc(n)}</b><small>${esc(d)}</small></div>${btn(s.action,"open",i)}</article>`).join("")}</div>`}</section></div>`
+}
+const view = document.getElementById("view");
+view.addEventListener("click", event => {
+  const b = event.target.closest("button[data-verb]");
+  if (b) jelly.do(b.dataset.verb, {index:Number(b.dataset.index)}).catch(e => {
+    document.querySelector("[role=alert]").textContent = e.message;
+  });
+});
+jelly.onState(state => {
+  const focus = document.activeElement?.dataset;
+  view.innerHTML = render(state);
+  if (focus?.verb) view.querySelector('button[data-verb="'+focus.verb+'"][data-index="'+focus.index+'"]')?.focus({preventScroll:true});
+});
+</script>
+</body></html>

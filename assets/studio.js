@@ -12,6 +12,19 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
   const options = (values, active) => values.map(v=>`<option value="${esc(v)}"${v===active?" selected":""}>${esc(v)}</option>`).join("");
   const pill = text => `<span class="pill">${esc(text)}</span>`;
   const names = () => current().projects.map(p=>p.name);
+  const groups = {
+    Learning:["lesson","flashcards","quiz"],
+    Architecture:["architecture","network","map"],
+    Product:["mockup","wireflow","compare"],
+    Decisions:["matrix","experiment","scope","triage"],
+    Planning:["roadmap","plan","timeline"],
+    Production:["storyboard","video-review","review","monitor"]
+  };
+  const category = name => Object.keys(groups).find(g=>groups[g].includes(name)) || "Other";
+  let example="";
+  const exampleFor = name => example || designs.find(d=>d.name===name)?.example || "lesson";
+  const label = d => d.title || d.name;
+  const designOptions = () => designs.map(d => `<option value="${esc(d.name)}"${design===d.name?" selected":""}>${esc(label(d))}</option>`).join("");
   let p = project || "", templates, recipes, designs, prefs, design, tab, query, filter, chosen, message, busy=false;
   const root = () => `/api/projects/${enc(p)}`;
   const template = name => `/api/templates/${enc(name)}`;
@@ -104,23 +117,26 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
       ${pins?`<div class="flow"><small>Pinned</small>${pins}</div>`:""}</div>`:
       `<div class="summary flow">Choose a home for new jellies. ${button("project","Create project")}</div>`;
     const nav=tabs.map(([t,h],i)=>button("tab",`${t}${i===3&&n?" · "+n:""}<small>${h}</small>`,i,i===tab?"selected":"")).join("");
-    const search=tab===2?"":`<div class="flow"><input id="st-search" class="stretch" type="search" aria-label="Search library" placeholder="Search ${tabs[tab][0].toLowerCase()}…" value="${esc(query)}">
-      ${tab===1?"":`<select id="st-filter" aria-label="Filter templates">${options(["All","Pinned","Updates"],filter)}</select>${button("save","+ Save from jelly")}`}</div>`;
+    const facets=tab===1?["All",...new Set(recipes.map(r=>category(r.name)))]:["All","Pinned","Updates"];
+    const search=`<div class="flow"><input id="st-search" class="stretch" type="search" aria-label="Search library" placeholder="Search ${tabs[tab][0].toLowerCase()}…" value="${esc(query)}">
+      ${tab===2?`<label class="flow">Preview with <select id="st-example"><option value="">Suggested examples</option>${options([...new Set(designs.map(d=>d.example).filter(Boolean))].sort(),example)}</select></label>`:
+        `<select id="st-filter" aria-label="Filter ${tabs[tab][0].toLowerCase()}">${options(facets,filter)}</select>${tab===1?"":button("save","+ Save from jelly")}`}</div>`;
     screen("Template Studio",summary+`<div class="tabs">${nav}</div><p>${tabs[tab][2]}</p>${search}<div id="st-results"></div>`,false,select);
     await results();
   }
-  const matches = t => `${t.name} ${t.about}`.toLowerCase().includes(query.toLowerCase());
+  const matches = t => `${t.name} ${t.title||""} ${t.about||""}`.toLowerCase().includes(query.toLowerCase());
   async function results() {
     const box=el("results");
     if (tab===2) {
-      box.innerHTML=`<div class="stack">${designs.map(d=>button("design",`<span class="flow"><span class="stretch">${esc(d.name)} ${d.name===design?pill("Current"):""}<small>${d.projects.length} projects</small></span><span class="palette"></span>Compare →</span>`,d.name,"entry")).join("")||"<p>No named designs yet. Save a DESIGN.md with <code>jelly design NAME --set FILE</code>.</p>"}</div>`;
-      await Promise.all([...box.querySelectorAll(".palette")].map(async (node,i)=>{
-        const colors=await palette(`/api/designs/${enc(designs[i].name)}/css`);
-        node.innerHTML=colors;
-      }));
+      const cards=designs.filter(matches).map(d=>button("design",
+        `${sample("recipe",exampleFor(d.name),null,false,d.name)}
+        <span class="caption"><span class="flow"><strong class="stretch">${esc(label(d))}</strong>${d.name===design?pill("Current"):"↗"}</span>
+        <small>${esc(d.about||"Household design")} · ${d.projects.length} project${d.projects.length===1?"":"s"}</small></span>`,d.name,"card"));
+      box.innerHTML=cards.length?`<div class="cards">${cards.join("")}</div>`:button("reset","Clear filters");
       return;
     }
-    const items=(tab===1?recipes:templates).filter(matches).filter(t=>tab===1||filter==="All"||(filter==="Updates"?behind(t):prefs.pinned.includes(t.name)));
+    const items=(tab===1?recipes:templates).filter(matches).filter(t=>filter==="All"||
+      (tab===1?category(t.name)===filter:filter==="Updates"?behind(t):prefs.pinned.includes(t.name)));
     if (!items.length) {
       box.innerHTML=templates.length||tab===1?`<p>No matches. ${button("reset","Clear filters")}</p>`:
         `<div class="summary"><h3>Build your template library</h3><p>Save a jelly you want to reuse, or start with a built-in recipe. To install from a trusted catalog, ask your agent to run <code>jelly catalog --install NAME</code>.</p><div class="flow">${button("save","Save from jelly")}${button("tab","Explore recipes",1,"primary")}</div></div>`;
@@ -132,7 +148,7 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
       return inspector();
     }
     const kind=tab===1?"recipe":"template";
-    box.innerHTML=`<div class="cards">${items.map(t=>button(kind,`${sample(kind,t.name,t.latest)}<span class="caption"><span class="flow"><strong class="stretch">${esc(t.name)}</strong>${t.latest?"v"+t.latest:"↗"}</span><small>${esc(t.about)}</small><span class="flow">${t.latest?tags(t):""}</span></span>`,t.name,"card")).join("")}</div>`;
+    box.innerHTML=`<div class="cards">${items.map(t=>button(kind,`${sample(kind,t.name,t.latest)}<span class="caption"><span class="flow"><strong class="stretch">${esc(t.name)}</strong>${t.latest?"v"+t.latest:"↗"}</span><small>${esc(t.about)}</small><span class="flow">${t.latest?tags(t):pill(category(t.name))}</span></span>`,t.name,"card")).join("")}</div>`;
   }
   async function inspector() {
     const detail=el("detail"), t=await request(template(chosen));
@@ -148,10 +164,14 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
     return colors.length?`<span class="swatches">${colors.slice(0,7).map(c=>`<span title="${esc(c)}" style="background-color:${esc(c)}"></span>`).join("")}</span>`:"<small>No color tokens</small>";
   }
   async function compareDesign(name) {
-    if (!p) return noProject();
-    const [before,after]=await Promise.all([palette(`/p/${enc(p)}/design.css`),palette(`/api/designs/${enc(name)}/css`)]);
-    const t=templates.find(t=>t.name===prefs.default)||templates[0];
-    screen("Compare designs",`<div class="split"><div class="stack"><b>Current · ${esc(design||p)}</b>${before}${t?sample("template",t.name,t.latest):""}</div><div class="stack"><b>Preview · ${esc(name)}</b>${after}${t?sample("template",t.name,t.latest,false,name):""}</div></div><p>Only jellies using project tokens follow this change. A template with its own styling may look identical.</p><div class="flow">${button("back","Cancel")}${button("applyDesign","Use in "+esc(p),name,"primary")}</div>`);
+    const d=designs.find(item=>item.name===name);
+    const [before,after]=await Promise.all([p?palette(`/p/${enc(p)}/design.css`):"",palette(`/api/designs/${enc(name)}/css`)]);
+    const recipe=exampleFor(name);
+    screen("Compare designs",`<div class="split">
+      <div class="stack"><b>Current · ${esc(design||p||"Jelly")}</b>${before}${sample("recipe",recipe)}</div>
+      <div class="stack"><b>Preview · ${esc(label(d))}</b>${after}${sample("recipe",recipe,null,false,name)}</div></div>
+      <p>Both previews show the ${esc(recipe)} recipe. Only jellies using project styling will change.</p>
+      <div class="flow">${button("back","Back to designs")}${p?button("applyDesign","Use in "+esc(p),name,"primary"):button("project","Create project")}</div>`);
   }
   function noProject() {
     screen("Choose a project",`<p>Create a project first. You can then give it a design and a default template.</p>${button("project","Create project")}`,true);
@@ -159,15 +179,15 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
   function settings() {
     screen(p+" · Project settings",`<label>Default template for new jellies<select id="st-default"><option value="">Choose each time</option>${options(templates.map(t=>t.name),prefs.default)}</select></label>
       <p>Suggested on creation. You can always pick another template or recipe. Existing copies stay unchanged.</p>
-      <label>Project design<select id="st-design"><option value="">Project’s own DESIGN.md</option>${options(designs.map(d=>d.name),design)}</select></label>
+      <label>Project design<select id="st-design"><option value="">Project’s own DESIGN.md</option>${designOptions()}</select></label>
       <div id="st-draft"></div><p>Design changes reach existing jellies that use project styling.</p>
       <b>Pinned templates</b><div class="flow">${templates.map(t=>`<label class="flow"><input type="checkbox" name="pinned" value="${esc(t.name)}" ${prefs.pinned.includes(t.name)?"checked":""}>${esc(t.name)}</label>`).join("")||"Save your first template to enable pins."}</div>
       <div class="flow">${button("back","Cancel")}${button("saveSettings","Save settings","","primary")}</div>`,true);
     draft();
   }
   function draft() {
-    const name=el("default").value;
-    el("draft").innerHTML=name?sample("template",name,null,false,el("design").value):"";
+    const name=el("default").value, style=el("design").value;
+    el("draft").innerHTML=name?sample("template",name,null,false,style):sample("recipe",exampleFor(style),null,false,style);
   }
   function startNew() {
     if (!p) return noProject();
@@ -326,6 +346,7 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
   dialog.addEventListener("change",e=>run(async()=>{
     switch(e.target.id) {
       case "st-project":p=e.target.value;await load();return home();
+      case "st-example":example=e.target.value;return results();
       case "st-filter":filter=e.target.value;return results();
       case "st-design":case "st-default":return draft();
       case "st-source":el("name").value=e.target.value.split(":").pop();saveNotice();break;

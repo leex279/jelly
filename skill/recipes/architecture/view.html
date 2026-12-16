@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en" class="jy jy-guide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Software architecture</title>
+<link rel="stylesheet" href="assets/design.css">
+<style>
+.pipeline { display:flex; gap:25px; padding:24px 0 }
+.pipeline button { flex:1; position:relative; min-height:82px; text-align:center!important; box-shadow:inset 0 4px var(--rule) }
+.pipeline button[aria-pressed=true] { box-shadow:inset 0 4px var(--key),0 0 25px var(--wash) }
+.pipeline button:not(:last-child):after { content:"→"; color:var(--quiet); position:absolute; top:calc(50% - 13px); left:calc(100% + 4px); font-size:20px }
+.pipeline button.past:after { color:var(--key) }
+@media(max-width:680px){.pipeline{display:grid;grid-template-columns:1fr;gap:14px;padding:0}.pipeline button{min-height:44px}.pipeline button:not(:last-child):after{top:calc(100% - 6px);left:48%;transform:rotate(90deg)}}
+</style>
+</head>
+<body>
+<main><div id="view"></div><p role="alert"></p></main>
+<script>
+const esc = value => String(value ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const btn = (label, verb, index=0, selected=false, cls="") => `<button data-verb="${verb}" data-index="${index}" aria-pressed="${selected}" class="${cls}">${esc(label)}</button>`;
+
+const head = (s,meta) => `<header>Software architecture <span>${esc(meta)}</span></header><h1>${esc(s.title)}</h1>`;
+function render(s){
+ const [name,role,input,output]=s.stages[s.at];
+ return head(s,`Hop ${s.at+1} / ${s.stages.length}`)+`<div class="stack">
+ <div class="pipeline">${s.stages.map(([n],i)=>btn(`${i+1}  ${n}`,"inspect",i,i===s.at,i<s.at?"past":"")).join("")}</div>
+ <div class="panel stack"><div class="row"><small>COMPONENT ${s.at+1}</small><h2 class="key">${esc(name)}</h2></div>
+ <p>${esc(role)}</p><div class="split">${[input,output].map((x,i)=>`<div class="callout"><small>${i?"OUT →":"IN ↓"}</small><p>${esc(x)}</p></div>`).join("")}</div></div>
+ <div class="row">${btn(s.at===s.stages.length-1?"Replay":"Follow handoff →","advance",0,false,"cta")}<small>Choose any component to inspect it.</small></div></div>`
+}
+const view = document.getElementById("view");
+view.addEventListener("click", event => {
+  const b = event.target.closest("button[data-verb]");
+  if (b) jelly.do(b.dataset.verb, {index:Number(b.dataset.index)}).catch(e => {
+    document.querySelector("[role=alert]").textContent = e.message;
+  });
+});
+jelly.onState(state => {
+  const focus = document.activeElement?.dataset;
+  view.innerHTML = render(state);
+  if (focus?.verb) view.querySelector('button[data-verb="'+focus.verb+'"][data-index="'+focus.index+'"]')?.focus({preventScroll:true});
+});
+</script>
+</body></html>
