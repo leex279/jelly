@@ -576,10 +576,19 @@
   const CARD_CSS = `
     :host { all: initial; position: fixed; left: 0; right: 0; bottom: 0; z-index: 2147482998; display: flex; justify-content: center; pointer-events: none; }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; letter-spacing: normal; text-transform: none; }
-    .sheet { pointer-events: auto; width: min(640px, calc(100vw - 16px)); margin-bottom: 8px; display: grid; justify-items: center; gap: 6px;
+    .sheet { pointer-events: none; width: min(640px, calc(100vw - 16px)); margin-bottom: 8px; display: grid; justify-items: center; gap: 6px;
       --bg: var(--jy-card); --ink: var(--jy-ink); --soft: var(--jy-muted); --line: var(--jy-line-2); --tint: var(--jy-soft); --accent: var(--jy-brand); --accent-ink: var(--jy-brand-text); }
-    .tab { all: unset; cursor: pointer; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 999px; background: var(--ink); color: var(--bg); box-shadow: 0 6px 18px -6px rgba(0,0,0,.5); }
-    .list { width: 100%; max-height: min(70vh, 560px); overflow-y: auto; display: grid; gap: 8px; padding: 2px; }
+    .tabs { display:flex; flex-wrap:wrap; justify-content:center; gap:5px }
+    .tabs button { all:unset; pointer-events:auto; display:flex; align-items:center; gap:6px; cursor:pointer;
+      font:600 13px var(--jy-font); padding:6px 12px 6px 7px; border-radius:999px; background:var(--ink); color:var(--bg);
+      box-shadow:0 4px 16px var(--jy-shadow); border:1px solid var(--line) }
+    .tabs button[hidden] { display:none }
+    .tabs button.pending { background:var(--jy-action); color:var(--jy-action-ink); border-color:var(--jy-action-edge) }
+    .tabs button:focus-visible { outline:3px solid var(--accent); outline-offset:3px }
+    .tabs button:hover { box-shadow:0 0 0 4px var(--jy-glow) }
+    .tabs .jy-mark { background-color:var(--jy-card); border-radius:50% }
+    @media(max-width:680px) { .sheet { margin-bottom:54px } }
+    .list { pointer-events:auto; width: 100%; max-height: min(70vh, 560px, 100dvh - 150px); overflow-y: auto; display: grid; gap: 8px; padding: 2px; }
     .shut .list { display: none; }
     .c { background: var(--bg); color: var(--ink); border: 1.5px solid var(--line); border-left: 4px solid var(--accent); border-radius: 14px; padding: 16px 18px; font-size: 14px; line-height: 1.5; text-align: left; box-shadow: 0 14px 34px -14px rgba(0,0,0,.5); }
     .c.flash { animation: flash 1.2s ease-out; } @keyframes flash { 0% { box-shadow: 0 0 0 0 var(--accent); } 40% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 25%, transparent); } }
@@ -680,18 +689,26 @@
     go.onclick = () => send(undefined);
     ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(undefined); } };
   }
-  let stack = null, stackOpen = false, askPins = [];
+  let stack = null, stackOpen = false, askPins = [], lastInline = null;
   function drawAsks() {
     if (!document.body) return;
-    const items = shownItems().filter((a) => !drawnByView(a.id));
+    const items = [], inline = [];
+    for (const a of shownItems()) {
+      if (!drawnByView(a.id)) items.push(a);
+      else if (isOpen(a) && !agentMode) inline.push(a);
+    }
     for (const [id, card] of cards) if (!items.some((a) => a.id === id)) { card.remove(); cards.delete(id); editing.delete(id); }
     askPins.forEach((p) => p.remove());
     askPins = [];
-    if (!items.length) { stack?.remove(); stack = null; return postSnapshot(); }
+    if (!items.length && !inline.length) { stack?.remove(); stack = null; return postSnapshot(); }
     if (!stack?.isConnected) {
       stack = document.createElement("jelly-asks");
       stack.className = "jf-ask";
-      (stack.shadowRoot || stack.attachShadow({ mode: "open" })).innerHTML = `<style>${CARD_CSS}${JELLY_CSS}</style><div class="sheet"><button class="tab"></button><div class="list"></div></div>`;
+      (stack.shadowRoot || stack.attachShadow({ mode: "open" })).innerHTML = `<style>${CARD_CSS}${JELLY_CSS}</style><div class="sheet">
+        <div class="tabs">
+          <button class="tab"><i class="jy-mark" aria-hidden="true"></i><span></span></button>
+          <button class="jump pending"><i class="jy-mark" aria-hidden="true"></i><span></span></button>
+        </div><div class="list"></div></div>`;
       stack.shadowRoot.querySelector(".tab").onclick = () => { stackOpen = !stackOpen; drawAsks(); };
       cards.clear();
       ui().appendChild(stack);
@@ -725,7 +742,24 @@
     const open = items.filter(isOpen).length;
     scheme(stack);
     sheet.classList.toggle("shut", !stackOpen);
-    sheet.querySelector(".tab").textContent = (open ? `${open} question${open > 1 ? "s" : ""}` : "Answered") + (stackOpen ? " · hide" : " · show");
+    const tab = sheet.querySelector(".tab"), jump = sheet.querySelector(".jump");
+    tab.hidden = !items.length;
+    tab.classList.toggle("pending", open > 0);
+    tab.setAttribute("aria-expanded", stackOpen);
+    tab.querySelector("span").textContent = (open ? `Jelly · ${open} decision${open > 1 ? "s" : ""} needed` : "Jelly · Answered") + (stackOpen ? " ▾" : " ▴");
+    jump.hidden = !inline.length;
+    if (inline.length) {
+      // The view owns the controls. Keep the jump target in Jelly's own layer.
+      const next = inline[(inline.findIndex(a => a.id === lastInline) + 1) % inline.length];
+      jump.querySelector("span").textContent = `Jelly · ${inline.length} decision${inline.length > 1 ? "s" : ""} on page →`;
+      jump.title = next.title;
+      jump.onclick = () => {
+        lastInline = next.id;
+        stackOpen = false;
+        drawAsks();
+        openAsk(next.id).catch(console.error);
+      };
+    }
     postSnapshot();
   }
   let drawQueued = false;
@@ -770,6 +804,10 @@
     const own = drawnByView(id);
     if (own) {
       own.scrollIntoView({ block: "start" });
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const color = getComputedStyle(ui()).getPropertyValue("--jy-brand");
+        own.animate([{outline:"3px solid " + color, outlineOffset:"3px"}, {outline:"3px solid transparent", outlineOffset:"6px"}], 1500);
+      }
       let control = own.querySelector("button:not(:disabled), textarea:not(:disabled), input:not(:disabled)") || own;
       // A control out of sight must not take Enter: focus the question's heading instead.
       const r = control.getBoundingClientRect();
