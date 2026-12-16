@@ -74,6 +74,7 @@ pub(super) async fn version(State(app): State<Shared>) -> Json<Value> {
     let source = install() != Some(Install::Npm);
     Json(json!({
         "version": VERSION,
+        "commit": option_env!("JELLY_COMMIT").filter(|s| !s.is_empty()),
         "started_ms": STARTED.0,
         "home": home,
         "latest": status.latest,

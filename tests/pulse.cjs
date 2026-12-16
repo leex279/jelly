@@ -30,6 +30,19 @@ async function test() {
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     await page.goto(url);
+    const version = await (await page.request.get(url + "/api/version")).json();
+    const build = page.locator("#buildInfo");
+    await build.waitFor();
+    if (version.commit) {
+      assert.match(version.commit, /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i);
+      assert.ok((await build.getAttribute("title")).includes(version.commit));
+    }
+    assert.equal(await build.textContent(), "v" + version.version + (version.commit ? " · " + version.commit.slice(0, 7) : ""));
+    async function checkFooter() {
+      const bounds = await build.boundingBox();
+      assert.ok(bounds && Math.abs(bounds.y + bounds.height - page.viewportSize().height) < 20);
+    }
+    await checkFooter();
     const rows = page.locator("#list .row");
     await rows.nth(2).waitFor();
     assert.equal(await rows.count(), 3);
@@ -139,6 +152,7 @@ async function test() {
       await page.setViewportSize({width, height:800});
       if (width === 390) {
         await page.click("#navigation");
+        await checkFooter();
         await page.click("#fold");
         await page.click("#shade", {position: {x: 350, y: 80}});
         await page.locator("#rail").waitFor({state:"hidden"});
@@ -171,6 +185,13 @@ async function test() {
     assert.equal(await rows.count(), 2);
     cli("make", "live", "--recipe", "plan");
     await rows.nth(2).waitFor();
+    await page.setViewportSize({width: 1280, height: 360});
+    await page.locator("#railItems").evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await checkFooter();
+    await page.route("**/api/version", route => route.fulfill({ json: {...version, commit: null} }));
+    await page.reload();
+    await build.waitFor();
+    assert.equal(await build.textContent(), "v" + version.version);
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();
