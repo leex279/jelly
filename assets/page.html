@@ -133,7 +133,8 @@
   .ap-row span { flex: 1; color: var(--muted); font-size: 12px; }
 
   /* full size */
-  .full { position: fixed; inset: 44px 0 0 0; z-index: 10; display: flex; flex-direction: column; background: var(--page); animation: open .18s ease-out; }
+  .full { position: fixed; inset: 44px 0 0 0; z-index: 10; display: flex; flex-direction: column; background: var(--page); }
+  .full:not(.docked) { animation: open .18s ease-out }
   @keyframes open { from { opacity: 0; transform: scale(.985); } }
   .full[hidden] { display: none; }
   .fbar { display: flex; flex-shrink: 0; align-items: center; gap: 12px; padding: 8px 16px; background: var(--card); border-bottom: 1px solid var(--line); min-height: 54px; }
@@ -283,9 +284,14 @@
     .identity { width:auto; background:none; padding:0; height:auto }
     .identity .home { display:none }
     #navigation { display:block }
-    .rail { display:none; position:absolute; inset:56px auto 0 0; z-index:8; width:min(255px,85vw); flex-direction:column; align-items:stretch }
-    .drawer .rail { display:flex }
-    .drawer #shade { display:block; position:fixed; inset:56px 0 0; z-index:7; border:none; background:var(--shadow) }
+    .rail { position:absolute; inset:56px auto 0 0; z-index:8; width:min(255px,85vw); transform:translateX(-100%); visibility:hidden }
+    #shade { display:block; position:fixed; inset:56px 0 0; z-index:7; border:none; background:var(--shadow); opacity:0; visibility:hidden }
+    .drawer .rail { transform:translateX(0); visibility:visible }
+    .drawer #shade { opacity:1; visibility:visible }
+    @media(prefers-reduced-motion:no-preference) {
+      .rail { transition:transform 165ms cubic-bezier(.22,.75,.22,1), visibility 165ms }
+      #shade { transition:opacity 165ms ease, visibility 165ms }
+    }
     #full { top:56px }
     .top #me { max-width:22vw }
     #owners { max-width:24vw }
@@ -739,7 +745,36 @@
   }
   addEventListener("popstate", () => booted && follow());
   let pendingAttend = null, returnTo = null;
+  // Keep the frame alive on exit. Reversing mid-slide must not tear down the new jelly.
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  let slide = null, reflow = null;
+  function stopSlide() {
+    slide?.cancel();
+    reflow?.cancel();
+    slide = reflow = null;
+  }
+  function slidePanel(opening) {
+    const panel = $("full"), list = $("list").parentElement;
+    const width = panel.offsetWidth;
+    const start = slide ? panel.getBoundingClientRect().left - (innerWidth - width) : opening ? width : 0;
+    stopSlide();
+    const timing = { duration: opening ? 180 : 145, easing: "cubic-bezier(.22,.75,.22,1)", fill: "forwards" };
+    slide = panel.animate([
+      { transform: `translateX(${start}px)` },
+      { transform: `translateX(${opening ? 0 : width}px)` },
+    ], timing);
+    reflow = list.animate([
+      { marginRight: `${width - start}px` },
+      { marginRight: opening ? `${width}px` : "0px" },
+    ], timing);
+    slide.onfinish = e => {
+      if (e.target !== slide) return;
+      if (full) stopSlide();
+      else hidePanel();
+    };
+  }
   function openFull(name) {
+    const opening = !full;
     closeAsk(); closeMenu();
     if (!full) returnTo = document.activeElement?.closest?.(".row")?.id || null;
     if (full !== name) {
@@ -753,8 +788,11 @@
       $("full").appendChild(f);
     }
     drawer(false);
+    $("full").inert = false;
     $("full").hidden = false;
     dock(!!history.state?.split);
+    if (opening && wide.matches && history.state?.split && !reducedMotion.matches) slidePanel(true);
+    else stopSlide();
     render();
     renderFull();
     setCommenting(false);
@@ -773,11 +811,19 @@
     if (!full) return;
     closeAsk();
     full = null;
-    dock(false);
-    $("full").hidden = true;
-    for (const f of $("full").querySelectorAll("iframe")) f.remove();
+    if (wide.matches && $("full").classList.contains("docked") && !reducedMotion.matches) {
+      $("full").inert = true;
+      $("app").classList.remove("preview");
+      slidePanel(false);
+    } else hidePanel();
     render();
     (returnTo && $(returnTo))?.querySelector(".open")?.focus();
+  }
+  function hidePanel() {
+    stopSlide();
+    $("full").hidden = true;
+    dock(false);
+    for (const f of $("full").querySelectorAll("iframe")) f.remove();
   }
   // Opens the jelly at one of its asks: the view scrolls to it once it has loaded.
   function attend(name, itemId) {
@@ -1153,6 +1199,7 @@
   }
   divider.onpointerdown = e => {
     if (drag || !e.isPrimary || e.button !== 0) return;
+    stopSlide();
     divider.setPointerCapture(e.pointerId);
     drag = { id: e.pointerId, x: e.clientX, width: $("full").offsetWidth };
     divider.classList.add("dragging");
@@ -1180,7 +1227,11 @@
     e.stopPropagation();
   };
   addEventListener("resize", () => { if (full) sizePanel(); });
-  wide.onchange = () => dock(!!full && !!history.state?.split);
+  wide.onchange = () => {
+    stopSlide();
+    if (full) dock(!!history.state?.split);
+    else hidePanel();
+  };
   function dock(on) {
     if (on) sizePanel();
     $("full").classList.toggle("docked", on);
@@ -1192,6 +1243,7 @@
     $("navigation").disabled = covered;
   }
   $("expand").onclick = () => {
+    stopSlide();
     const split = !$("full").classList.contains("docked");
     history.replaceState({ ...history.state, split }, "", location.href);
     dock(split);
