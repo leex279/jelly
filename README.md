@@ -174,6 +174,17 @@ and replacements. Review the listed targets before repeating the command with
 Use that pair only for the current task. No consent is saved. The CLI cannot
 observe a conversation ending, so discard the pair when that request ends.
 
+## Large files and video reviews on a LAN
+
+The optional [Jelly media companion](media/README.md) streams large uploads to
+a separate volume. Use **Upload media** in a Jelly's menu or run
+`jelly-media review final.mp4 --jelly youtube:demo --title "Demo"` to get
+a review link. Reuse the same ID for later cuts to keep timestamped notes
+and approvals with each version. Keep the original files elsewhere.
+
+See [host setup](media/HOST.md) for Proxmox storage, nginx, systemd and
+automatic cleanup. Media stays on the LAN and is excluded from relay shares.
+
 ## How it works
 
 A local daemon holds every jelly and serves them on 127.0.0.1 only, without
