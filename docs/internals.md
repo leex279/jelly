@@ -234,9 +234,14 @@ Each open page tells the daemon, over its WebSocket, which jelly it shows and
 whether its tab is in front (`{"open": name, "visible": bool}`), on connect and
 on `visibilitychange`. Agent renders (`look`, `try`) do not. The daemon keeps
 this in memory by socket and drops it when the socket closes. `look`, `ask` and
-`show` report it; the jelly page counts for every jelly. The page's hover
-preview of a row is a live frame of that jelly and reports itself too, but only
-ever beside the page, which already counts. People on a share link are not counted.
+`show` report it. The jelly page counts for every jelly. Its split preview
+uses the same live frame as full size, so expanding it preserves form input
+and does not open another connection. People on a share link are not counted.
+
+Pulse filters the current project, search and owner selection locally. Each
+counter counts matching jellies once. Unread follows the page's existing
+shared seen versions. Favorites are local to the browser and selected profile,
+keyed by jelly name. They do not change the daemon's retention policy.
 
 The jelly page has a "Notify me" button while the browser has not been asked.
 Once allowed, the page shows a browser notification for an agent's ask when its

@@ -55,3 +55,20 @@
 .jy-dot.live { background: var(--jy-brand); box-shadow: 0 0 0 3px var(--jy-glow); }
 /* The blob: jelly's mark on anything that is jelly's. */
 .jy-mark { display: inline-block; flex: none; width: 20px; height: 20px; background: var(--jy-blob) center / contain no-repeat; }
+
+/* Pulse belongs to the home page only. Authored views retain the base palette. */
+html.jy.pulse {
+  --jy-page: light-dark(#f4f7f8, #101c23); --jy-card: light-dark(#fff, #15262f);
+  --jy-ink: light-dark(#172e37, #eff8fa); --jy-muted: light-dark(#516871, #aac0ca);
+  --jy-line: light-dark(#e1e9ec, #2a414b); --jy-line-2: light-dark(#c2d2d7, #45616a);
+  --jy-bar: var(--jy-card); --jy-bar-line: var(--jy-line); --jy-soft: var(--jy-page);
+  --jy-brand: light-dark(#00705f, #73e8c1); --jy-brand-soft: light-dark(#d9f6ec, #18483f);
+  --jy-brand-soft-ink: var(--jy-brand); --jy-brand-text: var(--jy-brand);
+  --jy-action: #006858; --jy-action-edge: #004039; --jy-glow: color-mix(in srgb, var(--jy-brand) 18%, transparent);
+  --jy-shadow: light-dark(#142d392b, #0009);
+  --jy-rail: #102933; --jy-rail-text: #d9e8ed; --jy-rail-muted: #abc4cd; --jy-rail-hover: #203f4b;
+  --jy-on: #aaf3d8; --jy-on-ink: #063a32;
+  --jy-decision: light-dark(#ab4813, #ffaf74); --jy-unread: light-dark(#2768bc, #89bbff);
+  --jy-comment: light-dark(#7952bc, #cfb1ff); --jy-favorite: light-dark(#a36900, #ffd166);
+  --jy-pink: light-dark(#be447f, #ff91c9);
+}

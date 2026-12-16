@@ -1,3 +1,10 @@
+# Pulse browser test
+
+Run `cargo build --release` and `node tests/pulse.cjs` from the repository root
+with Playwright and its Firefox browser installed. Set `PULSE_FIREFOX` to use
+a specific Playwright Firefox executable. The test starts its own loopback
+daemon and uses an empty temporary home.
+
 # Tests that render pages
 
 `look`, `try`, `pr` and the share check start headless Chrome, so `cargo test`

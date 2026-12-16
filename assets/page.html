@@ -1,5 +1,5 @@
 <!doctype html>
-<html class="jy">
+<html class="jy pulse" lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,7 +7,7 @@
 <meta name="jelly-comment" content="off">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Cpath%20d%3D%22M8%2030%20C4%2022%206%2010%2020%209%20C34%2010%2036%2022%2032%2030%20C29%2035%2011%2035%208%2030Z%22%20fill%3D%22%23ff4f8b%22/%3E%3Cellipse%20cx%3D%2215%22%20cy%3D%2216%22%20rx%3D%224%22%20ry%3D%222.4%22%20fill%3D%22%23fff%22%20opacity%3D%22.7%22/%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2224%22%20r%3D%221.9%22%20fill%3D%22%233b0a1e%22/%3E%3Ccircle%20cx%3D%2224%22%20cy%3D%2224%22%20r%3D%221.9%22%20fill%3D%22%233b0a1e%22/%3E%3C/svg%3E">
 <style>
-  /* Berry by day, Night jelly by night: the blob logo's own colours. */
+  /* Page layout uses the Pulse tokens from jelly.css. */
   :root {
     --page: var(--jy-page); --card: var(--jy-card); --ink: var(--jy-ink); --muted: var(--jy-muted); --line: var(--jy-line); --line-2: var(--jy-line-2);
     --bar: var(--jy-bar); --bar-ink: var(--jy-ink); --bar-muted: var(--jy-muted); --bar-line: var(--jy-bar-line); --chip-on: var(--jy-on); --chip-on-ink: var(--jy-on-ink);
@@ -22,7 +22,7 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--page); color: var(--ink); overflow: hidden; }
   button, input { font: inherit; color: inherit; }
-  .app { display: grid; grid-template-rows: 44px 1fr; grid-template-columns: 220px minmax(0, 1fr); height: 100%; }
+  .app { display: grid; height: 100%; }
 
   /* top bar */
   .top { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 0 16px; background: var(--bar); color: var(--bar-ink); border-bottom: 1px solid var(--bar-line); }
@@ -35,20 +35,11 @@
   .top .me { border: 1px solid var(--bar-line); background: none; color: var(--bar-muted); border-radius: 7px; padding: 3px 9px; font-size: 12px; cursor: pointer; white-space: nowrap; }
   .top .me:hover { color: var(--bar-ink); background: var(--brand-soft); }
   .top .sp { flex: 1; }
-  .top .keys { color: var(--bar-muted); font-size: 11px; display: flex; gap: 10px; white-space: nowrap; }
   kbd { font: 10.5px ui-monospace, monospace; border: 1px solid var(--line-2); border-radius: 4px; padding: 0 4px; color: var(--muted); }
 
   /* projects, down the side */
-  .rail { overflow-y: auto; min-height: 0; padding: 18px 10px 24px 14px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--line); }
-  .rail h2 { margin: 0 8px 8px; }
-  .rail a { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; color: var(--ink); text-decoration: none; min-width: 0; }
-  .rail a:hover { background: var(--card); }
-  .rail a.on { background: var(--chip-on); color: var(--chip-on-ink); font-weight: 600; }
-  .rail a .pn { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .rail a .ct { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 400; }
-  .rail a.on .ct { color: inherit; }
-  .rail .padd { text-align: left; color: var(--muted); border: 1px dashed var(--line-2); background: none; border-radius: 8px; padding: 5px 8px; margin-top: 8px; cursor: pointer; }
-  .rail .padd:hover { color: var(--ink); border-color: var(--ink); }
+  .rail { overflow-y:auto; min-height:0; display:flex; flex-direction:column }
+  .rail a { text-decoration:none }
   .pin { padding: 5px 8px; border-radius: 8px; border: 1px solid var(--accent); background: var(--card); outline: none; box-shadow: 0 0 0 3px var(--brand-glow); }
   .rail .pin { width: 100%; margin-top: 8px; }
   .rail .hint { color: var(--muted); font-size: 11.5px; padding: 4px 8px; }
@@ -61,36 +52,18 @@
   h2 { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 4px 8px; display: flex; gap: 8px; align-items: center; font-weight: 600; }
   h2 .n { letter-spacing: 0; text-transform: none; font-weight: 400; }
   h2 .sp { flex: 1; }
-  h2.proj { font-size: 16px; letter-spacing: -.01em; text-transform: none; color: var(--ink); font-weight: 700; margin-bottom: 10px; }
-  h2.proj a { color: inherit; text-decoration: none; }
-  h2.proj a:hover { color: var(--accent-ink); }
-  h2.proj .n { font-size: 12px; color: var(--muted); }
   .box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
-  .box.hot { border-color: var(--accent); box-shadow: 0 0 0 3px var(--brand-glow); }
-  .sub { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 14px 10px 4px; font-weight: 600; }
-  .sub:first-child { margin-top: 6px; }
-  .cols { columns: 2; column-gap: 14px; }
-  .cols .row { break-inside: avoid; }
-  .none { color: var(--muted); padding: 8px 10px; }
-  .none code, .empty code { font: 11.5px ui-monospace, monospace; background: var(--line); padding: 1px 6px; border-radius: 4px; color: var(--ink); }
   .empty { max-width: 460px; margin: 18vh auto 0; text-align: center; color: var(--muted); }
   .empty b { display: block; color: var(--ink); font-size: 18px; margin-bottom: 8px; }
 
   /* one jelly, one line */
-  .row { display: flex; align-items: center; gap: 8px; padding: 0 6px 0 10px; border-radius: 9px; cursor: pointer; min-height: 38px; }
+  .row { cursor:pointer }
   .row:hover, .row:focus-within { background: var(--page); }
   .row .fresh { flex: none; width: 8px; height: 8px; border-radius: 50%; }
-  .row .fresh.new { background: var(--brand); }
-  .row .fresh.updated { box-shadow: inset 0 0 0 2px var(--brand); }
-  .row .open { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: baseline; text-align: left; border: 0; background: none; padding: 9px 0; cursor: pointer; font-size: 13.5px; }
   .row .open:focus-visible { outline: none; }
   .row:has(.open:focus-visible) { box-shadow: inset 0 0 0 2px var(--accent); }
-  .row .open b { flex: none; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-  .row .open span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .row.arch .open b { font-weight: 500; color: var(--muted); }
-  .row .when { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; min-width: 52px; text-align: right; }
-  .row .chip { flex: none; color: var(--muted); font-size: 12px; text-decoration: none; white-space: nowrap; border-radius: 6px; padding: 1px 6px; }
-  .row .chip:hover { background: var(--brand-soft); color: var(--brand-soft-ink); }
+  .row .when { font-size:12px; white-space:nowrap }
   .tag { flex: none; font: 600 10.5px -apple-system, sans-serif; border-radius: 999px; padding: 1px 8px; background: var(--sun); color: var(--sun-ink); white-space: nowrap; }
   .tag.soft, .tag.work { background: var(--brand-soft); color: var(--brand-soft-ink); }
   .tag.share { background: none; color: var(--ink); box-shadow: inset 0 0 0 1px var(--jy-good); }
@@ -108,9 +81,6 @@
   /* Copy reference and the ··· menu: there on hover, on focus and on a phone. */
   .cp, .dots { flex: none; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--muted); padding: 5px 6px; border-radius: 6px; cursor: pointer; font-size: 11px; }
   .dots { font: 700 14px/1 -apple-system, sans-serif; letter-spacing: 1px; padding: 3px 7px 7px; }
-  .row .cp, .row .dots { opacity: 0; }
-  .row:hover .cp, .row:hover .dots, .row:focus-within .cp, .row:focus-within .dots, .cp.ok, .dots.on { opacity: 1; }
-  @media (hover: none) { .row .cp, .row .dots { opacity: 1; } }
   .cp:hover, .cp.ok, .dots:hover, .dots.on { color: var(--ink); background: var(--brand-soft); }
   .cp:focus-visible, .dots:focus-visible { outline: 2px solid var(--accent); }
 
@@ -129,17 +99,13 @@
 
   /* the ··· menu, the hover preview, the undo */
   #menu { position: fixed; z-index: 30; min-width: 200px; max-height: 70vh; overflow-y: auto; padding: 5px; border-radius: 11px; background: var(--card); border: 1px solid var(--line-2); box-shadow: 0 18px 40px -18px var(--shadow); }
-  #menu[hidden], #peek[hidden], #toast[hidden], #say[hidden] { display: none; }
+  #menu[hidden], #toast[hidden], #say[hidden] { display: none; }
   #menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 7px; cursor: pointer; }
   #menu button:hover, #menu button:focus-visible { background: var(--page); outline: none; }
   #menu .mh { font: 11px ui-monospace, monospace; color: var(--muted); padding: 5px 10px 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 280px; }
   #menu .ms { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 8px 10px 2px; border-top: 1px solid var(--line); margin-top: 4px; }
   #menu .bad { box-shadow: inset 2px 0 0 var(--jy-bad); border-radius: 0 7px 7px 0; }
-  #peek { position: fixed; z-index: 20; width: 404px; padding: 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--line-2); box-shadow: 0 24px 60px -18px var(--shadow); pointer-events: none; }
-  #peek .shot { width: 384px; height: 240px; border-radius: 8px; overflow: hidden; background: var(--page); }
-  #peek iframe { width: 1280px; height: 800px; border: 0; transform: scale(.3); transform-origin: 0 0; }
-  #peek img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
-  #peek .cap { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; font: 11px ui-monospace, monospace; color: var(--muted); }
+
   #notes { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 40; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: calc(100vw - 32px); }
   #toast, #say { position: relative; display: flex; gap: 14px; align-items: center; background: var(--ink); color: var(--page); border-radius: 12px; padding: 9px 10px 11px 16px; box-shadow: 0 18px 44px -16px var(--shadow); overflow: hidden; max-width: 100%; }
   #say { padding-right: 16px; overflow-wrap: anywhere; cursor: default; }
@@ -189,7 +155,7 @@
   @keyframes hop { 0% { transform: none; } 30% { transform: translateY(-8px) scale(.9,1.12); } 60% { transform: translateY(0) scale(1.15,.85); } }
   @keyframes blink { 0%, 96%, 100% { transform: scaleY(1); } 98% { transform: scaleY(.1); } }
   .home { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
-  .word { font-size: 16px; font-weight: 800; letter-spacing: -.02em; }
+  .word { font-size: 25px; font-weight: 800; letter-spacing: -.02em; }
   /* a newer jelly: a quiet card in the corner of the list */
   .update { position: absolute; left: 16px; bottom: 16px; z-index: 5; max-width: min(420px, calc(100% - 32px)); padding: 10px 12px; display: grid; gap: 8px; font-size: 12.5px; color: var(--muted); }
   .update[hidden] { display: none; }
@@ -199,37 +165,16 @@
   .update .row:hover { background: none; }
 
   @media (max-width: 900px) {
-    /* No room beside the list: the projects become a strip above it. */
-    .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: 44px auto 1fr; }
-    .rail { flex-direction: row; align-items: center; overflow-x: auto; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
-    .rail h2, .rail a .ct { display: none; }
-    .rail a, .rail .padd, .rail .pin { flex: none; margin-top: 0; }
-    .rail .pin { width: 180px; }
-    .top { gap: 6px; padding: 0 10px; }
-    .top .keys, .top .sp, .word { display: none; }
-    .find { margin-left: 0; }
-    .top .me { flex: none; }
-    .list { padding: 16px 12px 30vh; }
-    .cols { columns: 1; }
-    .row .open span, .row .when, .sh-top .open span { display: none; }
-    .row .open b { flex: 1; max-width: none; }
-    h2 { flex-wrap: wrap; }
-    .find { min-width: 90px; }
     .fbar { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 8px 12px; }
     .factions { grid-column: 1 / -1; flex-wrap: wrap; gap: 8px; }
   }
   @media (prefers-reduced-motion: reduce) { .logo, .logo .eyes, #toast i, .full { animation: none !important; } }
-  .owners,.people,#house footer { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:18px }
-  .owners button,.people button { display:flex; align-items:center; gap:6px; min-height:34px; padding:5px 10px; border:1px solid var(--line); background:var(--card); border-radius:20px; cursor:pointer; overflow-wrap:anywhere }
-  .owners button[aria-pressed=true],.owners button:hover { color:var(--brand-soft-ink); background:var(--brand-soft); border-color:var(--brand) }
-  #manage { margin-left:auto }
-  #startHousehold { margin-top:18px }
+  .people,#house footer { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:18px }
+  .people button { display:flex; align-items:center; gap:6px; min-height:34px; overflow-wrap:anywhere }
   .avatar { display:inline-grid; place-items:center; font:600 11px/1 var(--jy-font); background:var(--jy-soft); color:var(--ink); width:21px; height:21px; border-radius:50%; vertical-align:middle; font-style:normal }
   .avatar.tone0 { background:var(--brand-soft); color:var(--brand-soft-ink) }
   .avatar.tone1 { background:var(--jy-good-soft); color:var(--jy-good) }
   .avatar.tone2 { background:var(--sun); color:var(--sun-ink) }
-  .row .open:has(.credit) { flex-wrap:wrap; gap:4px 10px }
-  .row .open:has(.credit) span { flex:1 }
   .credit { font-size:12px; color:var(--muted); line-height:22px; overflow-wrap:anywhere; flex-basis:100% }
   .credit .avatar { margin-right:4px }
   #house { width:min(420px,94vw); background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:16px; box-shadow:0 12px 50px var(--shadow); padding:22px; overflow-wrap:anywhere }
@@ -242,21 +187,160 @@
   #house [type=submit] { background:var(--jy-action); color:var(--jy-action-ink) }
   #house [role=alert] { color:var(--jy-bad) }
   .top #me { max-width:32vw; overflow:hidden; text-overflow:ellipsis }
-  @media(max-width:600px) { #manage { margin-left:0 } .top:has(#me .avatar) .find { min-width:38px } .owners button { min-height:40px } }
+  /* Pulse: keep the same viewer mounted while switching between split and full. */
+  .app { grid-template: 60px minmax(0,1fr) / 202px minmax(0,1fr); background:var(--card) }
+  .top { padding:0 20px 0 0; gap:12px }
+  .identity { display:flex; align-items:center; gap:10px; height:61px; width:202px; flex:none; background:var(--jy-rail); padding:0 18px }
+  .identity .home { color:var(--jy-rail-text); font-size:25px; letter-spacing:-.04em }
+  #notify svg { display:none }
+  .identity .logo { width:36px; height:36px }
+  .find { margin:0; max-width:470px; min-width:0 }
+  .find input { background:var(--page); padding:10px 24px 10px 12px; font-size:14px }
+  .top .me { padding:7px; color:var(--ink); font-size:13px }
+  #navigation, #shade, .sort-mobile, .tiny { display:none }
+  select { font:inherit; border:1px solid var(--line); background:var(--card); color:var(--ink); padding:8px; border-radius:8px; max-width:170px }
+  .rail { background:var(--jy-rail); color:var(--jy-rail-text); padding:13px 12px; gap:3px; border:none }
+  .rail :is(a,button) { color:inherit; background:none; border:none; display:flex; align-items:center; gap:9px; text-align:left; font-size:14px; padding:9px 10px; border-radius:9px; cursor:pointer; min-width:0; flex:none }
+  .rail :is(a,button):hover { background:var(--jy-rail-hover); color:inherit }
+  .rail .on, .rail .on:hover { color:var(--chip-on-ink); background:var(--chip-on); font-weight:600 }
+  .rail .pn { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .rail .ct { color:inherit; font-size:12px; font-variant-numeric:tabular-nums }
+  .rail button#fold { color:var(--jy-rail-muted); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.1em; margin-top:14px; justify-content:space-between }
+  .rail #manage { margin:20px 0 0; font-size:13px }
+  .rail .pin { color:var(--ink) }
+  .rail .hint, .rail .padd { color:var(--jy-rail-muted) }
+  .listwrap { min-width:0; grid-template-columns:minmax(0,1fr); container-type:inline-size }
+  .list { padding:18px 20px 100px; min-width:0 }
+  .list > * { max-width:1540px }
+  .heading { display:flex; align-items:center; gap:12px; margin-bottom:14px; flex-wrap:wrap }
+  .heading h1 { font-size:25px; line-height:1.2; margin:0 auto 0 0; letter-spacing:-.035em; overflow-wrap:anywhere }
+  .heading small { font-size:14px; font-weight:500; color:var(--muted); margin-left:6px }
+  .heading #review { color:var(--brand); font-weight:600 }
+  .signals { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:16px }
+  .asks,.tone-0 { --tone:var(--jy-decision) }
+  .unread,.tone-1 { --tone:var(--jy-unread) }
+  .working,.tone-2 { --tone:var(--jy-brand) }
+  .comments,.tone-3 { --tone:var(--jy-comment) }
+  .tone-4 { --tone:var(--jy-pink) }
+  .star,.tone-5 { --tone:var(--jy-favorite) }
+  .signals button { display:flex; align-items:center; gap:9px; padding:9px 14px; font-weight:600; border-radius:11px; background:color-mix(in srgb,var(--tone) 8%,var(--card)); border:1px solid color-mix(in srgb,var(--tone) 17%,var(--card)); cursor:pointer }
+  .signals button:is(:hover,[aria-pressed=true]) { border-color:var(--tone) }
+  .signals :is(b,svg) { color:var(--tone) }
+  .signals b { font-size:18px; font-variant-numeric:tabular-nums }
+  .row,.columns { display:grid; grid-template-columns:minmax(0,1fr) 16% 15% 15% 80px 32px 32px; align-items:center; gap:0; padding:0 5px }
+  .columns { background:var(--page); border-radius:7px }
+  .columns button,.sort-mobile button,.favorite,#theme,#navigation { background:none; border:none; cursor:pointer; color:var(--muted); padding:6px }
+  .columns button { display:flex; align-items:center; gap:4px; padding:8px 0; font-size:12px; font-weight:600 }
+  .columns button:first-child { padding-left:42px }
+  .columns button:hover,.favorite:hover,#theme:hover { color:var(--brand) }
+  .row { border-bottom:1px solid var(--line); min-height:50px; border-radius:0 }
+  .row.selected { background:var(--brand-soft) }
+  .row .open { align-items:center; gap:10px; min-width:0; padding:7px 10px 7px 0; text-align:left; border:none; background:none; cursor:pointer; display:flex }
+  .thumb { width:32px; height:32px; border-radius:8px; display:grid; place-items:center; flex:none; overflow:hidden; color:var(--tone); background:color-mix(in srgb,var(--tone) 13%,var(--card)) }
+  .thumb img { width:32px; height:32px; object-fit:cover; object-position:top }
+  .swatch { display:inline-block; width:9px; height:9px; border-radius:3px; background:var(--tone); flex:none }
+  .summary { min-width:0 }
+  .summary > *, .project a, .owner span, .status span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .summary b,.summary .desc { display:block }
+  .summary b { font-size:14px; letter-spacing:-.015em }
+  .summary span { color:var(--muted); font-size:12px }
+  .row .fresh.new { background:var(--jy-unread) }
+  .row .fresh.updated { box-shadow:inset 0 0 0 2px var(--jy-unread) }
+  .row :is(.owner,.project,.status) { display:flex; gap:6px; min-width:0; padding-right:7px; align-items:center }
+  .row .owner i,.row svg { flex:none }
+  .row .project,.row .when { color:var(--muted); text-align:left }
+  .project a { color:inherit; text-decoration:none }
+  .project a:hover { text-decoration:underline }
+  .status { color:var(--tone,var(--muted)); font-size:12px; font-weight:600 }
+  .favorite[aria-pressed=true] svg { color:var(--jy-favorite); fill:currentColor }
+  .row .dots { min-height:32px }
+  .list section { margin-top:22px }
+  #full { inset:60px 0 0 }
+  .fbar { flex-wrap:wrap; gap:7px 10px }
+  .fbar .title { flex-basis:160px }
+  .factions { flex-wrap:wrap; max-width:100%; gap:6px }
+  #full .fbar { max-height:42%; overflow:auto }
+  .viewer-nav { display:flex; align-items:center; gap:4px }
+  @media(min-width:1071px) {
+    .app.preview .listwrap { margin-right:var(--panel) }
+    #full.docked { left:auto; width:var(--panel); border-left:1px solid var(--line) }
+    #full.docked .factions { width:100% }
+  }
+  :root { --panel:clamp(390px,35vw,640px) }
+  @media(max-width:1070px) { #expand { display:none } }
+  @media(max-width:900px) {
+    .app { grid-template:56px minmax(0,1fr) / minmax(0,1fr) }
+    .top { padding:0 10px; gap:6px }
+    .identity { width:auto; background:none; padding:0; height:auto }
+    .identity .home { display:none }
+    #navigation { display:block }
+    .rail { display:none; position:absolute; inset:56px auto 0 0; z-index:8; width:min(255px,85vw); flex-direction:column; align-items:stretch }
+    .drawer .rail { display:flex }
+    .drawer #shade { display:block; position:fixed; inset:56px 0 0; z-index:7; border:none; background:var(--shadow) }
+    #full { top:56px }
+    .top #me { max-width:22vw }
+    #owners { max-width:24vw }
+    .top .find { min-width:0 }
+  }
+  @media(max-width:580px) {
+    .top { gap:3px; padding:0 5px }
+    .top #notify { font-size:0; border:none; padding:4px }
+    .top #notify svg { display:block }
+    .top .sp { display:none }
+    .find { min-width:0 }
+    .top #owners { padding:6px 2px; font-size:12px }
+    .top #me { font-size:12px; padding:6px 3px }
+    .identity { display:none }
+    .find kbd { display:none }
+    .find input { padding:9px 6px }
+  }
+  @container(max-width:850px) {
+    .list { padding:14px 12px 90px }
+    .row,.columns { grid-template-columns:minmax(0,1fr) 17% 18% 80px 32px 32px }
+    .row .project, .columns .col1 { display:none }
+    .signals button { padding:8px; gap:6px; justify-content:center }
+    .columns button { gap:1px }
+  }
+  @container(max-width:620px) {
+    .signals { grid-template-columns:1fr 1fr; gap:6px; margin-bottom:10px }
+    .signals button { justify-content:flex-start; padding:6px 10px }
+    .signals b { font-size:16px }
+    .heading h1 { font-size:20px }
+    .columns,.summary .desc,.row .when,.row .avatar { display:none }
+    .sort-mobile { display:flex; align-items:center; color:var(--muted); font-size:12px; border-block:1px solid var(--line) }
+    .sort-mobile select { margin-left:auto; padding:6px; border:none }
+    .row { grid-template-columns:minmax(0,1fr) 96px 31px 31px; grid-template-rows:25px 24px; padding:4px 0 }
+    .row .open { grid-area:1/1/3/2; gap:7px; padding-right:6px }
+    .row .tiny { display:block; font-size:11px }
+    .row .owner { grid-area:2/2; font-size:12px }
+    .row .status { grid-area:1/2; gap:4px }
+    .row .favorite { grid-area:1/3/3/4 }
+    .row .dots { grid-area:1/4/3/5 }
+    .row .summary b { font-size:13px }
+  }
+  @container(max-width:355px) { .row .thumb,.row .status svg { display:none } }
+  @media(prefers-reduced-motion:no-preference) {
+    .status.working svg { animation:pulsing 1.4s ease-in-out infinite alternate }
+    @keyframes pulsing { to { opacity:.45 } }
+  }
+
 </style>
 </head>
 <body>
 <dialog id="house" aria-label="Household"></dialog>
 <div class="app" id="app">
   <div class="top">
-    <a class="home" href="/" title="Every jelly" aria-label="Every jelly"><svg class="logo" id="logo" width="28" height="28" viewBox="0 0 40 40" aria-label="jelly"><defs><radialGradient id="lg" cx="35%" cy="30%"><stop offset="0" stop-color="#ffb3cf"/><stop offset=".55" stop-color="#ff4f8b"/><stop offset="1" stop-color="#d81b60"/></radialGradient></defs><path d="M8 30 C4 22 6 10 20 9 C34 10 36 22 32 30 C29 35 11 35 8 30Z" fill="url(#lg)"/><ellipse cx="15" cy="16" rx="4" ry="2.4" fill="#fff" opacity=".7"/><g class="eyes"><circle cx="16" cy="24" r="1.7" fill="#3b0a1e"/><circle cx="24" cy="24" r="1.7" fill="#3b0a1e"/></g><path class="mouth" d="M18 27.5 Q20 29.3 22 27.5" stroke="#3b0a1e" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg><b class="word">jelly</b></a><span class="dot" id="live" title="Connected"></span>
-    <label class="find"><input id="q" placeholder="Find a jelly by name or what it is for" autocomplete="off" aria-label="Find a jelly"><kbd>/</kbd></label>
+    <button id="navigation" aria-label="Navigation" aria-expanded="false"></button>
+    <div class="identity"><a class="home" href="/" title="Every jelly" aria-label="Every jelly"><svg class="logo" id="logo" width="28" height="28" viewBox="0 0 40 40" aria-label="jelly"><defs><radialGradient id="lg" cx="35%" cy="30%"><stop offset="0" stop-color="#ffb3cf"/><stop offset=".55" stop-color="#ff4f8b"/><stop offset="1" stop-color="#d81b60"/></radialGradient></defs><path d="M8 30 C4 22 6 10 20 9 C34 10 36 22 32 30 C29 35 11 35 8 30Z" fill="url(#lg)"/><ellipse cx="15" cy="16" rx="4" ry="2.4" fill="#fff" opacity=".7"/><g class="eyes"><circle cx="16" cy="24" r="1.7" fill="#3b0a1e"/><circle cx="24" cy="24" r="1.7" fill="#3b0a1e"/></g><path class="mouth" d="M18 27.5 Q20 29.3 22 27.5" stroke="#3b0a1e" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg><b class="word">jelly</b></a><span class="dot" id="live" title="Connected"></span></div>
+    <label class="find"><input id="q" placeholder="Search jellies" autocomplete="off" aria-label="Find a jelly"><kbd>/</kbd></label>
     <span class="sp"></span>
-    <button class="me" id="notify" hidden title="Show a notification when an agent asks you something and this tab is not in front">Notify me</button>
+    <button class="me" id="notify" hidden title="Show a notification when an agent asks you something and this tab is not in front" aria-label="Notify me">Notify me<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 10a7 7 0 0 1 14 0v5l2 3H3l2-3zM10 21h4"/></svg></button>
+    <select id="owners" aria-label="Filter by owner" hidden></select>
+    <button id="theme" aria-label="Toggle dark mode"></button>
     <button class="me" id="me" title="Your name on what you do here, so others can tell who did what"></button>
-    <span class="keys"><span><kbd>n</kbd> next for you</span><span><kbd>j</kbd><kbd>k</kbd> move</span><span><kbd>↵</kbd> open</span></span>
   </div>
-  <nav class="rail" id="rail" aria-label="Projects"></nav>
+  <button id="shade" aria-label="Close navigation"></button>
+  <nav class="rail" id="rail" aria-label="Navigation"></nav>
   <div class="listwrap">
     <main class="list" id="list"></main>
     <div class="update jy-card" id="update" role="status" hidden></div>
@@ -264,7 +348,10 @@
 </div>
 <section class="full" id="full" hidden>
   <div class="fbar">
-    <button class="btn" id="back" title="Back to the list (Esc)">← Back</button>
+    <div class="viewer-nav"><button class="btn" id="back" title="Back to the list (Esc)">← Back</button>
+      <button class="btn" id="previous" aria-label="Previous jelly">↑</button>
+      <button class="btn" id="following" aria-label="Next jelly">↓</button>
+      <button class="btn" id="expand">Expand</button></div>
     <div class="title"><h1 id="ftitle"></h1><div class="who" id="fmeta"></div></div>
     <div class="factions">
       <button class="btn quiet" id="fnext" hidden title="The next jelly that waits on you (n)"></button>
@@ -277,16 +364,12 @@
   </div>
 </section>
 <div id="menu" role="menu" aria-label="More for this jelly" hidden></div>
-<div id="peek" aria-hidden="true" hidden></div>
 <div id="notes"><div id="say" role="alert" hidden></div><div id="toast" role="status" hidden></div></div>
 <script>
-  // The jelly page: every jelly as one line, under its project. What waits on
-  // the person is first, then what is shared and what is about to be archived.
-  // A jelly opens full size, where the person comments, answers and asks.
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const enc = encodeURIComponent;
-  const slug = (n) => n.replace(/[^a-z0-9_-]/g, "-");
+
   const DAY = 86400000;
   let jellies = [];    // every jelly but the page itself, archived ones too
   let projects = [];   // [{name, jellies}], empty projects too
@@ -295,7 +378,7 @@
   const byName = (n) => jellies.find((j) => j.name === n);
   let full = null, booted = false;
   // What the person is in the middle of on this page; none of it is state anyone else needs.
-  const ui = { q: "", archived: new Set(), edit: null, share: null };
+  const ui = { q: "", group: "home", sort: "Updated", direction: -1, fold: false, edit: null, share: null };
   // /p/<project> is this same page showing one project's jellies; / shows all.
   const PROJECT = location.pathname.startsWith("/p/") ? decodeURIComponent(location.pathname.slice(3)) : null;
   if (PROJECT) document.title = `${PROJECT} · jelly`;
@@ -324,7 +407,7 @@
   const ownerMatches = j => !ownerFilter || (j.household?.owner || "unassigned") === ownerFilter;
   const matches = (j) => ownerMatches(j) && ui.q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => `${j.name} ${j.about || ""}`.toLowerCase().includes(w));
   // The order `n` walks: what waits on the person, the one that changed last first.
-  const waiting = () => jellies.filter((j) => inScope(j) && ownerMatches(j) && waits(j) && !removing.has(j.name)).sort(byChange);
+  const waiting = () => jellies.filter((j) => inScope(j) && matches(j) && !j.archived && waits(j) && !removing.has(j.name)).sort(byChange);
 
   // What the person has looked at, per jelly version, kept in the page's own state.
   const seenVersion = (n) => jelly.state.seen?.[n] || 0;
@@ -351,8 +434,6 @@
 
   // ---- the list ---------------------------------------------------------------
 
-  // One jelly on one line. `sec` keeps ids apart where a jelly shows in two
-  // sections; `chip` names its project where the section mixes projects.
   let members = [], ownerFilter = "";
   const me = () => members.includes(jelly.person.name) ? jelly.person.name : "";
   const ownerName = name => name === "household" ? "Household" : name || "Unassigned";
@@ -365,13 +446,6 @@
     const { owner, creator, editor } = j.household || {};
     const label = `Owner · ${ownerName(owner)} / Created by ${creator || "unknown"} / Last edited by ${editor || "unknown"}`;
     return `<small class="credit" aria-label="${esc(label)}" title="${esc(label)}">${avatar(owner)} ${owner ? "Owner · " : ""}${esc(ownerName(owner))}${creator && creator !== owner ? ` · Created by ${esc(creator)}` : ""}${editor ? ` · Last edited by ${esc(editor)}` : ""}</small>`;
-  }
-  function filters() {
-    if (!members.length) return '<button class="btn quiet" id="startHousehold">Set up household</button>';
-    const choices = ["", ...members, "household", "unassigned"];
-    return `<nav class="owners" aria-label="Filter by owner">${choices.map(n =>
-      `<button data-owner="${esc(n)}" aria-pressed="${ownerFilter === n}">${n ? avatar(n === "unassigned" ? null : n) : ""}${!n ? "All" : n === me() ? "Mine" : esc(ownerName(n === "unassigned" ? null : n))}</button>`
-    ).join("")}<button id="manage">Manage household</button></nav>`;
   }
   function panel(title, content, submit, action) {
     const dialog = $("house");
@@ -442,30 +516,103 @@
       say("Created " + name);
     });
   }
-  function row(j, sec, chip) {
-    const f = freshness(j);
-    return `<div class="row${j.archived ? " arch" : ""}" data-name="${esc(j.name)}" id="${sec}-${slug(j.name)}">
-      <i class="fresh ${f}"${f ? ` title="${f === "new" ? "New to you" : "Changed since you looked"}"` : ""}></i>
-      <button class="open" title="${esc(j.name)}"><b>${esc(tail(j.name))}</b><span>${esc(j.about || "")}</span>${attribution(j)}</button>
-      ${COPY}${tags(j)}${chip && j.project ? `<a class="chip" href="/p/${enc(j.project)}">${esc(j.project)}</a>` : ""}<span class="when">${ago(j.updated_ms)}</span>
-      <button class="dots" data-act="menu" aria-haspopup="menu" aria-label="More for ${esc(tail(j.name))}">···</button></div>`;
+  // Favorites belong to the browser profile. Keep is the separate retention policy.
+  const favoriteKey = () => `jelly.favorites.${JSON.stringify(me() || null)}`;
+  function favorites() {
+    try { return new Set(JSON.parse(localStorage.getItem(favoriteKey()) || "[]")); }
+    catch { return new Set(); }
   }
-  const rows = (list, sec, chip) => `<div class="${list.length > 8 ? "cols" : ""}">${list.map((j) => row(j, sec, chip)).join("")}</div>`;
+  function toggleFavorite(name) {
+    const saved = favorites();
+    if (saved.has(name)) saved.delete(name); else saved.add(name);
+    try { localStorage.setItem(favoriteKey(), JSON.stringify([...saved])); }
+    catch { return say("This browser could not save your favorites."); }
+    render();
+  }
+  function theme(value) {
+    const root = document.documentElement;
+    root.classList.toggle("jy-dark", value === "dark");
+    root.classList.toggle("jy-light", value === "light");
+    const dark = getComputedStyle(root).colorScheme === "dark";
+    $("theme").innerHTML = icon(dark ? "sun" : "moon");
+    $("theme").title = dark ? "Use light mode" : "Use dark mode";
+  }
+  const glyphs = {
+    home: "M3 10l9-7 9 7v11h-7v-7h-4v7H3Z",
+    star: "M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z",
+    asks: "M4 4h16v13H9l-5 4Z M12 8v2m0 3v.2",
+    recent: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2",
+    working: "M2 12h5l3-9 4 18 3-9h5",
+    comments: "M3 4h18v13H9l-6 4Z M7 9h10M7 12h6",
+    mine: "M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0",
+    archive: "M3 4h18v5H3zM5 9v11h14V9M10 13h4",
+    moon: "M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z",
+    sun: "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1",
+    menu: "M3 5h18M3 12h18M3 19h18",
+    up: "M5 15l7-7 7 7", down: "M5 9l7 7 7-7",
+    page: "M5 3h10l4 4v14H5Z M9 11h6m-6 5h4"
+  };
+  function icon(key) {
+    return `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${glyphs[key]}"/></svg>`;
+  }
+  const tint = name => [...name].reduce((n, c) => (n * 31 + c.codePointAt(0)) % 6, 0);
+  const unread = j => !!freshness(j);
+  const commenting = j => j.open_comments || j.replies_waiting;
+  const signals = [
+    ["asks", "Decisions", j => j.open_asks],
+    ["unread", "Unread", unread],
+    ["working", "Working", j => j.working],
+    ["comments", "Comments", commenting],
+  ];
+  const columns = ["Jelly", "Project", "Owner", "Status", "Updated"];
+  function status(j) {
+    if (j.archived) return ["archive", "Archived"];
+    if (j.open_asks) return ["asks", `${j.open_asks} to decide`];
+    if (j.working) return ["working", "Working"];
+    if (j.replies_waiting) return ["comments", "Reply"];
+    if (j.open_comments) return ["comments", plural(j.open_comments, "comment")];
+    if (soon(j)) return ["asks", `Archives in ${left(j.archives_ms)}`];
+    if (shared(j.name)) return ["home", "Shared"];
+    return j.kept ? ["star", "Kept"] : ["page", "Active"];
+  }
+  function compare(a, b) {
+    const value = j => {
+      switch (ui.sort) {
+        case "Jelly": return tail(j.name);
+        case "Project": return j.project;
+        case "Owner": return members.length ? ownerName(j.household?.owner) : who(j.made_by);
+        case "Status": return status(j)[1];
+        default: return j.updated_ms;
+      }
+    };
+    const delta = ui.sort === "Updated" ? value(a) - value(b) : value(a).localeCompare(value(b), undefined, { numeric: true });
+    return delta * ui.direction || byChange(a, b);
+  }
+  function row(j, saved) {
+    const f = freshness(j), [kind, label] = status(j), owner = j.household?.owner;
+    const project = j.project || "No project", name = esc(j.name);
+    const thumbnail = j.poster ? `<img loading="lazy" alt="" src="/j/${enc(j.name)}/assets/${enc(j.poster)}">` : icon("page");
+    const editor = j.working ? `${who(j.working.by)} is working` : j.household?.editor || who(j.made_by);
+    const info = [editor, j.about].filter(Boolean).join(" · ");
+    return `<div class="row${j.archived ? " arch" : ""}" data-name="${name}" id="row-${enc(j.name)}">
+      <button class="open" title="${name} · ${esc(info)}">
+        <i class="thumb tone-${tint(j.name)}">${thumbnail}</i>
+        <span class="summary"><b>${esc(tail(j.name))}</b><span class="desc">${esc(info)}</span><span class="tiny">${ago(j.updated_ms)} · ${esc(project)}</span></span>
+        ${f ? `<i class="fresh ${f}" title="${f === "new" ? "New" : "Updated"}"></i>` : ""}
+      </button>
+      <span class="project"><i class="swatch tone-${tint(j.project)}"></i>${j.project ? `<a href="/p/${enc(j.project)}">${esc(project)}</a>` : project}</span>
+      <span class="owner">${members.length ? avatar(owner) : ""}<span>${esc(members.length ? ownerName(owner) : who(j.made_by))}</span></span>
+      <span class="status ${kind}" title="${esc(label)}">${icon(kind)}<span>${esc(label)}</span></span>
+      <span class="when">${ago(j.updated_ms)}</span>
+      <button class="favorite" data-act="favorite" aria-label="Favorite ${name}" aria-pressed="${saved.has(j.name)}">${icon("star")}</button>
+      <button class="dots" data-act="menu" aria-haspopup="menu" aria-label="More for ${name}">···</button></div>`;
+  }
+  function sortBar() {
+    const arrow = icon(ui.direction === 1 ? "up" : "down");
+    return `<div class="columns">${columns.map((c, i) => `<button data-sort="${c}" class="col${i}" aria-pressed="${ui.sort === c}">${c === "Owner" && !members.length ? "By" : c}${ui.sort === c ? arrow : ""}</button>`).join("")}</div>
+      <div class="sort-mobile">Sort by <select id="sort" aria-label="Sort by">${columns.map(c => `<option value="${c}" ${c === ui.sort ? "selected" : ""}>${c === "Owner" && !members.length ? "By" : c}</option>`).join("")}</select><button data-sort="${ui.sort}" aria-label="Reverse order">${arrow}</button></div>`;
+  }
 
-  // A project: what is kept, what is not, and what was archived, behind a button.
-  function projectSection(p, list) {
-    const kept = list.filter((j) => j.kept && !j.archived), rest = list.filter((j) => !j.kept && !j.archived), arch = list.filter((j) => j.archived);
-    const total = jellies.filter((j) => j.project === p).length;
-    const counts = total ? [kept.length && `${kept.length} kept`, rest.length && `${rest.length} not kept`, arch.length && `${arch.length} archived`].filter(Boolean).join(" · ") : "empty";
-    const showArch = ui.archived.has(p) || !!ui.q;
-    return `<section id="s-${slug(p || "none")}"><h2 class="proj">${p ? `<a href="/p/${enc(p)}">${esc(p)}</a>` : "No project"}
-      <span class="n">${counts}</span><span class="sp"></span>${p && !total ? `<button class="btn quiet" data-rmproject="${esc(p)}">Remove</button>` : ""}</h2>
-      <div class="box">${total ? "" : `<div class="none">No jellies yet. Agents working in a repo named ${esc(p)} put theirs here; move one in from its ··· menu.</div>`}
-        ${kept.length ? `<div class="sub">Kept</div>${rows(kept, "k")}` : ""}
-        ${rest.length ? `<div class="sub">Not kept</div>${rows(rest, "k")}` : ""}
-        ${arch.length ? (showArch ? `<div class="sub">Archived</div>${rows(arch, "k")}` : `<button class="btn quiet" data-arch="${esc(p)}">Show ${arch.length} archived</button>`) : ""}
-      </div></section>`;
-  }
 
   const until = (ms) => `${left(ms)} left`;
   function shareSection(list) {
@@ -492,29 +639,49 @@
     // Projects, the one touched last first; empty ones after those, by name.
     const last = (p) => Math.max(0, ...jellies.filter((j) => j.project === p).map((j) => j.updated_ms));
     const names = [...new Set([...projects.map((p) => p.name), ...jellies.map((j) => j.project).filter(Boolean), ...(PROJECT ? [PROJECT] : [])])].sort((a, b) => last(b) - last(a) || a.localeCompare(b));
-    const link = (href, label, list, on) => { const w = list.filter(waits).length; return `<a href="${href}" class="${on ? "on" : ""}"><span class="pn">${esc(label)}</span>${w ? `<span class="tag" title="${w} wait on you">${w}</span>` : ""}<span class="ct">${list.filter((j) => !j.archived).length}</span></a>`; };
-    const rail = `<h2>Projects</h2>${link("/", "All", jellies, !PROJECT)}${names.map((p) => link(`/p/${enc(p)}`, p, jellies.filter((j) => j.project === p), p === PROJECT)).join("")}`
-      + (ui.edit ? `<input class="pin" id="newproject" value="${esc(ui.edit.value)}" placeholder="Name, then Enter" aria-label="Name of the new project" autocomplete="off"><div class="hint">a-z, 0-9, - and _</div>` : `<button class="padd" id="addproject">+ New project</button>`);
-
-    let html = "";
-    const w = found.filter(waits).sort(byChange);
-    if (w.length) html += `<section><h2>Waiting on you <span class="n">${w.length}</span><span class="sp"></span><span class="n"><kbd>n</kbd> next</span></h2><div class="box hot" id="waiting">${rows(w, "w", !PROJECT)}</div></section>`;
-    const sh = shares.filter((s) => found.some((j) => j.name === s.jelly));
-    if (sh.length) html += shareSection(sh);
-    const going = live.filter(soon).sort((a, b) => a.archives_ms - b.archives_ms);
-    if (going.length) html += `<section><h2>Disappearing soon <span class="n">${going.length} · archived after a quiet week unless you keep them</span></h2><div class="box" id="going">${rows(going, "g", !PROJECT)}</div></section>`;
-    if (!PROJECT && !ui.q && live.length) html += `<section><h2>Recent <span class="n">by last change</span></h2><div class="box" id="recent">${rows([...live].sort(byChange).slice(0, 8), "r", true)}</div></section>`;
-    for (const p of PROJECT ? [PROJECT] : [...names, ""]) {
-      const list = found.filter((j) => j.project === p).sort(byChange);
-      // While finding, a project with no match says nothing; an empty project shows so it can be filled or removed.
-      if (list.length || (p && !ui.q && !ownerFilter)) html += projectSection(p, list);
+    const link = (href, label, list, on) => { const w = list.filter(waits).length; return `<a href="${href}" class="${on ? "on" : ""}"><i class="swatch tone-${tint(label)}"></i><span class="pn">${esc(label)}</span>${w ? `<span class="tag" title="${w} wait on you">${w}</span>` : ""}<span class="ct">${list.filter((j) => !j.archived).length}</span></a>`; };
+    const saved = favorites();
+    const groups = [
+      ["home", PROJECT || "Home", () => true],
+      ["attention", "Needs attention", waits],
+      ["recent", "Recent", j => Date.now() - j.updated_ms < 7 * DAY],
+      ["star", "Favorites", j => saved.has(j.name)],
+      ...(me() ? [["mine", "My jellies", j => j.household?.owner === me()]] : []),
+      ...(members.length ? [["household", "Household", j => j.household?.owner === "household"]] : []),
+      ["archive", "Archive", j => j.archived],
+    ];
+    const [active, title, test] = [...groups, ...signals].find(([id]) => id === ui.group) || groups[0];
+    const archived = found.filter(j => j.archived);
+    const list = (active === "archive" ? archived : live).filter(test).sort(compare);
+    const nav = groups.map(([id, label, match]) => {
+      const count = id === "archive" ? archived.length : live.filter(match).length;
+      return `<button data-group="${id}" class="${id === active ? "on" : ""}">${icon(id === "attention" ? "asks" : id === "household" ? "home" : id)}<span class="pn">${esc(id === "home" ? "Home" : label)}</span><span class="ct">${count}</span></button>`;
+    }).join("");
+    const rail = `${nav}<button id="fold" aria-expanded="${!ui.fold}">Projects ${icon(ui.fold ? "down" : "up")}</button>` +
+      (ui.fold ? "" : (PROJECT ? link("/", "All projects", jellies, false) : "") +
+        names.map(p => link(`/p/${enc(p)}`, p, jellies.filter(j => j.project === p), p === PROJECT)).join("") +
+        (ui.edit ? `<input class="pin" id="newproject" value="${esc(ui.edit.value)}" placeholder="Name, then Enter" aria-label="Name of the new project" autocomplete="off"><div class="hint">a-z, 0-9, - and _</div>` : `<button class="padd" id="addproject">+ New project</button>`)) +
+      `<button id="manage">${icon("mine")}${members.length ? "Manage household" : "Set up household"}</button>`;
+    const ownerOptions = ["", ...members, "household", "unassigned"].map(n => `<option value="${esc(n)}"${n === ownerFilter ? " selected" : ""}>${!n ? "All owners" : esc(ownerName(n === "unassigned" ? null : n))}</option>`).join("");
+    if (ownerOptions !== drawn.owners) {
+      drawn.owners = ownerOptions;
+      $("owners").innerHTML = ownerOptions;
     }
-    if (!html && ownerFilter) html = '<div class="empty">No jellies match this owner and search.</div>';
-    if (!html) html = ui.q ? `<div class="empty"><b>Nothing matches “${esc(ui.q)}”</b>It looks in names and in what each jelly is for.</div>`
-      : `<div class="empty"><b>No jellies yet</b>Agents put things here as they work. Ask one to show you something, or run <code>jelly ask</code>.</div>`;
+    $("owners").hidden = !members.length;
+    const clear = ui.q || ownerFilter || active !== "home";
+    let html = `<div class="heading"><h1>${esc(active === "home" && !PROJECT ? "Your jellies" : title)} <small>${list.length}</small></h1>
+      ${clear ? '<button class="btn quiet" id="clear">Clear filters</button>' : live.some(waits) ? '<button class="btn quiet" id="review">Review next →</button>' : ""}
+      ${PROJECT && !jellies.some(j => j.project === PROJECT) && projects.some(p => p.name === PROJECT) ? `<button class="btn quiet" data-rmproject="${esc(PROJECT)}">Remove empty project</button>` : ""}</div>`;
+    if (active !== "archive") html += `<div class="signals">${signals.map(([id, label, match]) =>
+      `<button class="${id}" data-group="${id}" aria-pressed="${active === id}">${icon(id === "unread" ? "recent" : id)}<b>${live.filter(match).length}</b>${label}</button>`).join("")}</div>`;
+    if (list.length) html += sortBar() + list.map(j => row(j, saved)).join("");
+    else if (clear) html += `<div class="empty"><b>${ui.q || ownerFilter ? "No matches" : "Nothing here right now"}</b>Clear filters to see all active jellies.</div>`;
+    else html += '<div class="empty"><b>No active jellies yet</b>Ask your agent to show you something in Jelly.</div>';
+    const sh = shares.filter(s => list.some(j => j.name === s.jelly));
+    if (sh.length) html += shareSection(sh);
 
-    html = members.length ? filters() + html : html + filters();
-    // Rows are plain markup, so a redraw is cheap; skipping an unchanged one keeps focus and the hover preview still.
+
+    // Rows are plain markup, so a redraw is cheap; skipping an unchanged one keeps focus and the scroll position stable.
     for (const [key, next] of [["rail", rail], ["list", html]]) {
       if (drawn[key] === next) continue;
       // What had focus has it again afterwards, a field with its caret where it was. Nothing else is given focus.
@@ -528,6 +695,7 @@
       if (again && caret) again.setSelectionRange(...caret);
       redrawing = false;
     }
+    for (const row of $("list").querySelectorAll(".row")) row.classList.toggle("selected", row.dataset.name === full);
     if (menuFor && !byName(menuFor)) closeMenu();
     $("fnext").hidden = !full || !waiting().some((j) => j.name !== full);
     $("fnext").textContent = `Next for you · ${waiting().filter((j) => j.name !== full).length}`;
@@ -543,12 +711,12 @@
   }
   // Opens `name` full size, or the list with no name. Opening from the list adds
   // a history entry, so going back returns to the list; anything else replaces it.
-  function go(name) {
+  function go(name, split = false) {
     if (name && !byName(name)) return;
     const url = name ? "#" + enc(name).replace(/%3A/g, ":") : LIST;
-    if (name && !inUrl()) history.pushState({ list: true }, "", url);
+    if (name && !inUrl()) history.pushState({ list: true, split }, "", url);
     else if (!name && history.state?.list) return history.back(); // popstate does the rest
-    else history.replaceState(name ? history.state : null, "", url);
+    else history.replaceState(name ? { ...history.state, split } : null, "", url);
     follow();
   }
   // Shows what the URL names. A jelly that is gone leaves the URL too.
@@ -561,7 +729,7 @@
   addEventListener("popstate", () => booted && follow());
   let pendingAttend = null, returnTo = null;
   function openFull(name) {
-    closeAsk(); closeMenu(); hidePeek();
+    closeAsk(); closeMenu();
     if (!full) returnTo = document.activeElement?.closest?.(".row")?.id || null;
     if (full !== name) {
       pendingAttend = null;
@@ -573,10 +741,13 @@
       f.dataset.jellySwap = "";
       $("full").appendChild(f);
     }
+    drawer(false);
     $("full").hidden = false;
+    dock(!!history.state?.split);
+    render();
     renderFull();
     setCommenting(false);
-    setTimeout(() => markSeen(name), 800);
+    setTimeout(() => { if (full === name) markSeen(name); }, 800);
   }
   function renderFull() {
     const j = byName(full);
@@ -591,6 +762,7 @@
     if (!full) return;
     closeAsk();
     full = null;
+    dock(false);
     $("full").hidden = true;
     for (const f of $("full").querySelectorAll("iframe")) f.remove();
     render();
@@ -616,7 +788,7 @@
     const list = waiting();
     if (!list.length) return;
     const j = list[(list.findIndex((x) => x.name === full) + 1) % list.length];
-    go(j.name);
+    go(j.name, true);
     attend(j.name, openAsks.find((a) => a.jelly === j.name)?.id);
   }
 
@@ -883,14 +1055,16 @@
   let menuFor = null;
   function openMenu(name, button) {
     if (menuFor === name && !$("menu").hidden) return closeMenu();
-    closeMenu(); hidePeek();
+    closeMenu();
     const j = byName(name), m = $("menu");
     menuFor = name;
     button.classList.add("on");
     const others = [...new Set([...projects.map((p) => p.name), ...jellies.map((x) => x.project)])].filter((p) => p && p !== j.project).sort();
     m.innerHTML = `<div class="mh">${esc(j.name)}</div>
+      <button role="menuitem" data-m="copy">Copy reference</button>
       <button role="menuitem" data-m="keep">${j.archived ? "Restore" : j.kept ? "Stop keeping" : "Keep"}</button>
       ${members.length ? '<button role="menuitem" data-m="owner">Change owner</button><button role="menuitem" data-m="duplicate">Make my own copy</button>' : ""}
+      ${j.archived ? "" : '<button role="menuitem" data-m="archive">Archive</button>'}
       <button role="menuitem" class="bad" data-m="remove">Remove</button>
       ${others.length ? `<div class="ms">Move to</div>${others.map((p) => `<button role="menuitem" data-m="move" data-p="${esc(p)}">${esc(p)}</button>`).join("")}` : ""}`;
     m.hidden = false;
@@ -909,36 +1083,83 @@
     if (!b) return;
     const name = menuFor;
     closeMenu();
+    if (b.dataset.m === "copy") copyText(reference(byName(name)), b);
     if (b.dataset.m === "owner") transfer([byName(name)]);
     if (b.dataset.m === "duplicate") duplicate(byName(name));
     if (b.dataset.m === "keep") keep(name);
+    if (b.dataset.m === "archive") act(`/api/jellies/${enc(name)}/archive`, {});
     if (b.dataset.m === "remove") remove(name);
     if (b.dataset.m === "move") act(`/api/jellies/${enc(name)}/move`, { project: b.dataset.p });
   });
   addEventListener("pointerdown", (e) => { if (!e.target.closest("#menu, .dots")) closeMenu(); });
 
-  // Rest on a row for half a second: a small live look at that jelly, or its poster if it has one.
-  let peekTimer = 0, peekName = null;
-  function showPeek(el) {
-    const j = byName(el.dataset.name);
-    if (!j || full || !$("menu").hidden) return;
-    peekName = j.name;
-    const src = `/j/${enc(j.name)}/`, p = $("peek");
-    p.innerHTML = `<div class="shot">${j.poster ? `<img alt="" src="${src}assets/${enc(j.poster)}">` : `<iframe tabindex="-1" title="" src="${src}"></iframe>`}</div><div class="cap"><span>${esc(j.name)}</span><span>v${j.version}</span></div>`;
-    p.hidden = false;
-    const r = el.getBoundingClientRect(), w = 404, h = p.offsetHeight;
-    p.style.left = Math.max(8, Math.min(r.left + 140, innerWidth - w - 8)) + "px";
-    p.style.top = Math.max(8, r.bottom + 6 + h > innerHeight - 8 ? r.top - h - 6 : r.bottom + 6) + "px";
+  function sortBy(column) {
+    ui.direction = ui.sort === column ? -ui.direction : column === "Updated" ? -1 : 1;
+    ui.sort = column;
+    render();
   }
-  function hidePeek() { clearTimeout(peekTimer); peekName = null; $("peek").hidden = true; $("peek").innerHTML = ""; }
-  $("list").addEventListener("mouseover", (e) => {
-    const r = e.target.closest(".row");
-    if (r && r.dataset.name === peekName) return;
-    hidePeek();
-    if (r) peekTimer = setTimeout(() => showPeek(r), 500);
+  function browse(step) {
+    const rows = [...$("list").querySelectorAll(".row")];
+    if (!rows.length) return;
+    const i = rows.findIndex(r => r.dataset.name === full);
+    const row = rows[i < 0 ? (step > 0 ? 0 : rows.length - 1) : (i + step + rows.length) % rows.length];
+    row.scrollIntoView({ block: "nearest" });
+    go(row.dataset.name, true);
+  }
+  function drawer(on) {
+    $("app").classList.toggle("drawer", on);
+    $("navigation").setAttribute("aria-expanded", String(on));
+  }
+  const wide = matchMedia("(min-width:1071px)");
+  wide.onchange = () => dock(!!full && !!history.state?.split);
+  function dock(on) {
+    $("full").classList.toggle("docked", on);
+    $("app").classList.toggle("preview", on);
+    $("expand").textContent = on ? "Expand" : "Split view";
+    const covered = !!full && !(on && wide.matches);
+    $("list").inert = covered;
+    $("rail").inert = covered;
+    $("navigation").disabled = covered;
+  }
+  $("expand").onclick = () => {
+    const split = !$("full").classList.contains("docked");
+    history.replaceState({ ...history.state, split }, "", location.href);
+    dock(split);
+  };
+  $("previous").onclick = () => browse(-1);
+  $("following").onclick = () => browse(1);
+  $("navigation").innerHTML = icon("menu");
+  $("navigation").onclick = () => drawer(!$("app").classList.contains("drawer"));
+  $("shade").onclick = () => drawer(false);
+  $("owners").onchange = e => { ownerFilter = e.target.value; render(); };
+  $("theme").onclick = () => {
+    const value = getComputedStyle(document.documentElement).colorScheme === "dark" ? "light" : "dark";
+    theme(value);
+    try { localStorage.setItem("jelly.theme", value); } catch {}
+  };
+  try { theme(localStorage.getItem("jelly.theme")); } catch { theme(null); }
+  $("app").addEventListener("click", e => {
+    const group = e.target.closest("[data-group]")?.dataset.group;
+    if (group) {
+      ui.group = ui.group === group ? "home" : group;
+      drawer(false);
+      render();
+      $("list").scrollTop = 0;
+    }
+    if (e.target.closest("#fold")) { ui.fold = !ui.fold; render(); }
+    if (e.target.closest("#manage")) { drawer(false); profiles(); }
+    if (e.target.closest("#clear")) {
+      $("q").value = ui.q = ownerFilter = "";
+      ui.group = "home";
+      render();
+    }
+    if (e.target.closest("#review")) nextWaiting();
+    const column = e.target.closest("[data-sort]")?.dataset.sort;
+    if (column) sortBy(column);
   });
-  $("list").addEventListener("mouseleave", hidePeek);
-  $("list").addEventListener("scroll", () => { hidePeek(); closeMenu(); }, { passive: true });
+  $("list").addEventListener("change", e => { if (e.target.id === "sort") sortBy(e.target.value); });
+  $("list").addEventListener("scroll", closeMenu, { passive: true });
+
 
   // Projects: make one, remove an empty one. A jelly moves between them from its ··· menu.
   // There is no rename here: agents in a repo use the project named after it, and a
@@ -970,19 +1191,16 @@
 
   $("list").addEventListener("click", async (e) => {
     const t = (sel) => e.target.closest(sel);
-    if (t("#manage, #startHousehold")) return profiles();
-    if (t("[data-owner]")) { ownerFilter = t("[data-owner]").dataset.owner; return render(); }
-    if (t("[data-arch]")) { ui.archived.add(t("[data-arch]").dataset.arch); return render(); }
     if (t("[data-rmproject]")) { const p = t("[data-rmproject]").dataset.rmproject; if (await act(projectAt(p), null, "DELETE")) { if (PROJECT === p) location.href = "/"; else refresh(); } return; }
     if (t("#shared")) return shareClick(e);
     if (t("a, input")) return;
     const name = t(".row")?.dataset.name;
     if (!name) return;
     const b = t("[data-act]");
-    if (b?.dataset.act === "copy") return copyText(reference(byName(name)), b);
+    if (b?.dataset.act === "favorite") return toggleFavorite(name);
     if (b?.dataset.act === "menu") return openMenu(name, b);
-    go(name);
-    if (t("#waiting")) attend(name, openAsks.find((a) => a.jelly === name)?.id);
+    go(name, true);
+    if (byName(name).open_asks) attend(name, openAsks.find((a) => a.jelly === name)?.id);
   });
   document.querySelector(".fbar").addEventListener("click", (e) => {
     const b = e.target.closest("[data-act]");
@@ -1003,8 +1221,11 @@
     if (key.length === 1) key = key.toLowerCase();
     if (key === "Escape" && ask) return closeAsk(), true;
     if (key === "Escape" && !$("menu").hidden) return closeMenu(), true;
+    if (key === "Escape" && $("app").classList.contains("drawer")) return drawer(false), true;
+    if (full && history.state?.split && ["ArrowUp", "ArrowDown", "j", "k"].includes(key)) return browse(key === "ArrowDown" || key === "j" ? 1 : -1), true;
     if (key === "Escape" && full) return go(null), true;
     if (key === "n") return nextWaiting(), true;
+    if (key === "/" && history.state?.split) return $("q").focus(), true;
     if (full) return key === "c" ? (toggleComment(), true) : false;
     if (key === "/") return $("q").focus(), $("q").select(), true;
     if (["j", "k", "ArrowDown", "ArrowUp"].includes(key)) {
