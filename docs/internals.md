@@ -58,8 +58,11 @@ two is behind.
 `src/update.rs` holds what the daemon, `jelly update`, `jelly doctor` and
 `jelly hear --hook` share. The daemon asks `JELLY_UPDATE_URL` (default: npm's
 `jellyware/latest`; `off` never asks) at start and once a day, and answers
-`GET /api/version` with `{version, started_ms, home, latest, newer, install,
-commands, updating, failed}`. `install` is `npm` when the daemon's binary sits under
+`GET /api/version` with `{version, commit, started_ms, home, latest, newer, install,
+commands, updating, failed}`. The sidebar shows the server version and the
+first seven characters of the build commit. Builds without Git metadata can
+set `JELLY_COMMIT` to the full Git hash at build time. Otherwise the commit
+is null when unavailable. `install` is `npm` when the daemon's binary sits under
 `node_modules/@getjellyware/`, else `source`, and then `commands` are the two
 to run in the checkout. `JELLY_NPM` names another npm binary.
 `.cargo/config.toml` sets `JELLY_UPDATE_URL=off` for `cargo test` and `cargo

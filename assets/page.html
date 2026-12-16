@@ -38,7 +38,10 @@
   kbd { font: 10.5px ui-monospace, monospace; border: 1px solid var(--line-2); border-radius: 4px; padding: 0 4px; color: var(--muted); }
 
   /* projects, down the side */
-  .rail { overflow-y:auto; min-height:0; display:flex; flex-direction:column }
+  .rail { min-height:0; display:flex; flex-direction:column }
+  #railItems { overflow-y:auto; display:flex; flex-direction:column; gap:inherit; flex:1 }
+  #buildInfo { flex:none; padding:12px 9px 2px; margin-top:8px; border-top:1px solid var(--jy-rail-hover);
+    color:var(--jy-rail-muted); font:12px/1.5 var(--jy-mono); overflow-wrap:anywhere; user-select:all }
   .rail a { text-decoration:none }
   .pin { padding: 5px 8px; border-radius: 8px; border: 1px solid var(--accent); background: var(--card); outline: none; box-shadow: 0 0 0 3px var(--brand-glow); }
   .rail .pin { width: 100%; margin-top: 8px; }
@@ -355,7 +358,10 @@
     <button class="me" id="me" title="Your name on what you do here, so others can tell who did what"></button>
   </div>
   <button id="shade" aria-label="Close navigation"></button>
-  <nav class="rail" id="rail" aria-label="Navigation"></nav>
+  <nav class="rail" id="rail" aria-label="Navigation">
+    <div id="railItems"></div>
+    <footer id="buildInfo" hidden></footer>
+  </nav>
   <div class="listwrap">
     <main class="list" id="list"></main>
     <div class="update jy-card" id="update" role="status" hidden></div>
@@ -649,7 +655,7 @@
     }).join("")}</div></section>`;
   }
 
-  let drawn = { rail: "", list: "" }, redrawing = false;
+  let drawn = { railItems: "", list: "" }, redrawing = false;
   function render() {
     const scope = jellies.filter((j) => inScope(j) && !removing.has(j.name));
     const found = scope.filter(matches), live = found.filter((j) => !j.archived);
@@ -699,7 +705,7 @@
 
 
     // Rows are plain markup, so a redraw is cheap; skipping an unchanged one keeps focus and the scroll position stable.
-    for (const [key, next] of [["rail", rail], ["list", html]]) {
+    for (const [key, next] of [["railItems", rail], ["list", html]]) {
       if (drawn[key] === next) continue;
       // What had focus has it again afterwards, a field with its caret where it was. Nothing else is given focus.
       const active = document.activeElement, id = $(key).contains(active) ? active.id || active.closest("[id]")?.id : null, wasOpen = active?.classList?.contains("open");
@@ -1486,6 +1492,10 @@
     try {
       const v = await (await fetch("/api/version")).json();
       if (release && v.started_ms !== release.started_ms) return location.reload();
+      const build = $("buildInfo");
+      build.textContent = `v${v.version}${v.commit ? " · " + v.commit.slice(0, 7) : ""}`;
+      build.title = v.commit ? `Server commit ${v.commit}` : "Server commit unavailable";
+      build.hidden = false;
       release = v; updating = v.updating;
       drawUpdate();
     } catch {} // the daemon is starting again

@@ -1,6 +1,6 @@
 //! Embeds every file under skill/recipes in the binary, so `jelly recipes` and
 //! `jelly make --recipe` work from any directory. skill/recipes stays the source.
-//! Also works out the version the binary reports, as `JELLY_VERSION`.
+//! Also records the version and source revision of the running binary.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -52,17 +52,28 @@ fn collect(dir: &Path, files: &mut Vec<PathBuf>) {
 /// compared with a release). Without git, Cargo.toml's version.
 fn version() {
     println!("cargo:rerun-if-env-changed=JELLY_VERSION");
+    println!("cargo:rerun-if-env-changed=JELLY_COMMIT");
+    watch_git();
+    // A shallow checkout can have a commit but no release tags.
+    let commit = std::env::var("JELLY_COMMIT").ok()
+        .filter(|s| matches!(s.len(), 40 | 64) && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        .or_else(|| git(&["rev-parse", "--verify", "HEAD"]));
+    println!("cargo:rustc-env=JELLY_COMMIT={}", commit.unwrap_or_default());
     let version = std::env::var("JELLY_VERSION").ok().filter(|v| !v.is_empty())
         .or_else(from_tag)
         .unwrap_or_else(|| std::env::var("CARGO_PKG_VERSION").unwrap());
     println!("cargo:rustc-env=JELLY_VERSION={version}");
 }
 
-fn from_tag() -> Option<String> {
-    let git = |args: &[&str]| -> Option<String> {
-        let out = Command::new("git").args(args).current_dir(env!("CARGO_MANIFEST_DIR")).output().ok()?;
-        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
-    };
+fn git(args: &[&str]) -> Option<String> {
+    // A source archive extracted inside another repository must not inherit its revision.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    if !root.join(".git").exists() { return None; }
+    let out = Command::new("git").args(args).current_dir(root).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+fn watch_git() {
     // Describe again when HEAD moves or tags arrive.
     let mut watch = vec!["HEAD", "packed-refs", "refs/tags"].into_iter().map(String::from).collect::<Vec<_>>();
     if let Some(branch) = git(&["symbolic-ref", "-q", "HEAD"]) { watch.push(branch); }
@@ -71,6 +82,9 @@ fn from_tag() -> Option<String> {
             if Path::new(&p).exists() { println!("cargo:rerun-if-changed={p}"); }
         }
     }
+}
+
+fn from_tag() -> Option<String> {
     // v0.1.4-3-gabc1234: the tag, the commits since it, the commit.
     let described = git(&["describe", "--tags", "--long", "--match", "v[0-9]*"])?;
     let mut parts = described.rsplitn(3, '-');
