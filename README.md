@@ -165,7 +165,7 @@ are installed with the CLI and their saved templates appear in Studio.
 
 ### Built-in library
 
-Recipe previews and new copies use the Pulse colors by default. The project design takes precedence for recipes that use its tokens. Search by title (such as **Video Review**) or by CLI name (`video-review`). Existing copies keep their saved views.
+Recipe previews and new copies use the Pulse colors by default. The project design takes precedence for recipes that use its tokens. Search by title (such as **Work Plan**) or by CLI name (`plan`). Existing copies keep their saved views.
 
 Studio includes ten designs. In **Designs**, choose a shared example under
 **Preview with** to compare palettes, type, corners and backgrounds on the
@@ -190,8 +190,7 @@ pair of values for everyone. Checklist completion is shared. The handbook,
 network walkthrough, lessons and flashcards remember each named profile's
 place. Guests share progress. Profiles separate progress within the same
 state, so anyone with access can still see the data and undo changes.
-In `video-review`, jump to the earliest unresolved note on a cut or reopen a
-resolved one. Only the explicit verdict controls approval.
+For extra capabilities see [Extensions](docs/extensions.md).
 
 These recipes use project design tokens. Existing jellies with their own
 styling keep it. A household design with the same name takes precedence.

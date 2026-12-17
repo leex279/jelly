@@ -16,10 +16,7 @@ an ambiguous reply. Never use unask to hide a decision. If recording fails, say 
 
 For large files on a LAN host with the optional media companion, use
 `jelly-media upload FILE --jelly project:name --json` on an existing Jelly.
-Embed its returned relative URL. For a rendered video review use
-`jelly-media review FILE --jelly youtube:slug --title "Title"`, reuse the ID
-for revisions, and give the person the returned LAN link. Check feedback with
-`jelly state youtube:slug`. Browser uploads live at `/files/`. Media is temporary
+Embed its returned relative URL. Check `jelly extension list --json` for enabled extensions. Use approved local extension skills for specialized workflows. Browser uploads live at `/files/`. Media is temporary
 and stays on this host. Keep originals and use `jelly asset` for small files.
 
 A jelly is a small live web page you make in minutes and the person uses while it
@@ -408,7 +405,6 @@ Use the project-aware recipes when they fit. Read the guide with
 
 - For shared work use `checklist` with owners, due labels and stable IDs.
 - For lookup use `handbook`. For cost scenarios use `calculator` with stated units.
-- Use `video-review` for actual cuts. Resolve addressed notes separately from approval.
 - Teach in steps with `lesson` or practice recall with `flashcards`.
 - Follow a service request with `architecture` or compare packet paths with `network`.
 - Try two layouts with `mockup` or walk a branching journey with `wireflow`.

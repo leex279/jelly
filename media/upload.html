@@ -108,21 +108,24 @@ document.querySelector('form').onsubmit=async e=>{
   const name=$('target').value, base='/api/jellies/'+encodeURIComponent(name)
   try{
     const state=await get(base+'/state')
-    const review=state?.kind==='video-review'
-    if(review&&!/\.(mp4|mov|webm)$/i.test(file.name))throw Error('Wähle für eine Videoversion MP4, MOV oder WebM.')
+    const registry=await get('/api/extensions')
+    const handlers=registry.filter(e=>e.enabled&&e.contributes?.attachment?.kind===state?.kind&&state?.kind)
+    if(handlers.length>1)throw Error('Mehrere Erweiterungen für diesen Dateityp aktiviert.')
+    const attachment=handlers[0]?.contributes.attachment
+    if(attachment&&!attachment.extensions.includes(file.name.split('.').pop().toLowerCase()))throw Error('Zulässige Formate: '+attachment.extensions.join(', '))
     const result=await upload(name)
     $('url').value=location.origin+result.url
     $('name').textContent=file.name
     $('open').href='/j/'+encodeURIComponent(name)+'/'
     $('copy').textContent='Link kopieren'
     $('done').hidden=false
-    if(review){
+    if(attachment){
       const person=localStorage.getItem('jelly.viewer')
       const response=await fetch(base+'/do',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({verb:'addVersion',by:person?'person:'+person:'person',args:{src:result.url,title:file.name}})})
+        body:JSON.stringify({verb:attachment.verb,by:person?'person:'+person:'person',args:{src:result.url,title:file.name}})})
       if(!response.ok)throw Error('Gespeichert, aber die Version konnte nicht hinzugefügt werden.')
     }
-    $('msg').textContent=review?'Die Videoversion ist bereit.':'Gespeichert. Gib den Link an deinen Agenten weiter, um die Datei einzubetten.'
+    $('msg').textContent=attachment?'Datei hinzugefügt.':'Gespeichert. Gib den Link an deinen Agenten weiter, um die Datei einzubetten.'
     file=null
     $('file').value=''
     $('label').textContent='Weitere Datei auswählen'

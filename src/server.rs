@@ -32,6 +32,8 @@ mod look;
 pub(crate) use look::capture;
 mod share;
 mod studio;
+mod extensions;
+mod jobs;
 mod template;
 mod update;
 mod wake;
@@ -317,6 +319,10 @@ pub async fn serve(store: Store, listener: tokio::net::TcpListener, note: Option
 fn router(app: Shared) -> Router {
     let home = app.store.lock().expect("store lock").home().to_path_buf();
     Router::new()
+        .merge(extensions::routes())
+        .merge(jobs::routes())
+        .route("/extensions.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript")], include_str!("../assets/extensions.js")) }))
+        .route("/extensions/{id}/{page}", get(|st: State<Shared>| async move { view(st, Path(PAGE.into()), Query(ViewQ::default())).await }))
         // The jelly page: every project at /, one project at /p/<project>.
         .route("/", get(|st: State<Shared>| async move { view(st, Path(PAGE.into()), Query(ViewQ::default())).await }))
         .route("/runtime.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript")], RUNTIME_JS.as_str()) }))
@@ -507,7 +513,7 @@ async fn list(State(app): State<Shared>) -> Json<Value> {
         .map(|j| json!({
             "name": j.name, "version": j.version, "view_rev": j.view_rev,
             "household": j.household, "kept": j.kept, "made_by": j.made_by, "owner": j.owner(), "updated_ms": j.updated_ms, "about": j.about, "project": j.project(), "archived": j.archived,
-            "created_ms": j.created_ms,
+            "created_ms": j.created_ms, "kind":j.state.get("kind").and_then(Value::as_str),
             "open_comments": j.comments.iter().filter(|f| !f.resolved).count(),
             "replies_waiting": j.comments.iter().filter(|c| c.awaiting_person()).count(),
             "open_asks": j.asks.iter().filter(|a| a.is_open()).count(),

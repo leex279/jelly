@@ -1,4 +1,4 @@
-function installStudio({esc, enc, project, drawer, refresh, go, current}) {
+function installStudio({esc, enc, project, drawer, refresh, go, current, extensionUI}) {
   const tabs = [
     ["Templates","Reuse & upgrade","Each jelly has its own data and stays linked. You choose when to upgrade."],
     ["Recipes","Start fresh","Copy a built-in starting point and customize it freely. No link or future upgrades."],
@@ -19,9 +19,9 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
     Product:["mockup","wireflow","compare"],
     Decisions:["matrix","experiment","scope","triage"],
     Planning:["roadmap","plan","timeline"],
-    Production:["storyboard","video-review","review","monitor"]
+    Production:["storyboard","review","monitor"]
   };
-  const category = name => Object.keys(groups).find(g=>groups[g].includes(name)) || "Other";
+  const category = name => recipes?.find(r=>r.name===name)?.category || Object.keys(groups).find(g=>groups[g].includes(name)) || "Other";
   let example="";
   const exampleFor = name => example || designs.find(d=>d.name===name)?.example || "lesson";
   const label = d => d.title || d.name;
@@ -65,6 +65,8 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
       request("/api/templates"),request("/api/recipes"),request("/api/designs"),
       p?request(root()+"/templates"):{default:null,pinned:[]}
     ]);
+    for (const t of templates) t.extension ||= extensionUI.source("templates",t.name);
+    for (const d of designs) d.extension ||= extensionUI.source("designs",d.name);
     design=designs.find(d=>d.projects.includes(p))?.name||"";
   }
   async function start(target, action) {
@@ -82,7 +84,8 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
     dialog.className="studioDialog context";
     dialog.setAttribute("aria-label","Project actions");
     const id=row.dataset.project;
-    dialog.innerHTML=`<div class="stack"><small class="entry">${esc(id)}</small>${button("settings","Project settings",id)}${button("browse","Template Studio",id)}${button("new","New jelly",id)}</div>`;
+    dialog.dataset.project=id;
+    dialog.innerHTML=`<div class="stack"><small class="entry">${esc(id)}</small>${button("settings","Project settings",id)}${button("browse","Template Studio",id)}${button("new","New jelly",id)}${extensionUI.actionMarkup("project.context",null)}</div>`;
     dialog.showModal();
     dialog.style.left=Math.max(6,Math.min(x,innerWidth-dialog.offsetWidth-6))+"px";
     dialog.style.top=Math.max(6,Math.min(y,innerHeight-dialog.offsetHeight-6))+"px";
@@ -182,13 +185,13 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
         const x=18+97*i;
         return box(x,17,90,106)+text(x+45,43,s,15)+rows(Array(3-i).fill(0),(_,j)=>box(x+12,55+j*20,66,14,i?faint:accent,4));
       }),
-      "video-review": () => box(37,13,246,114,paper)+box(47,23,226,64,faint)+play(160,55)+
-        line("M54 106h133",faint,5)+line("M54 106h74",accent,5)+dot(128,106,7)+text(236,112,"01:14",17),
       wireflow: () => line("M115 70h41V39h49M156 70v31h49")+
         box(22,49,98,42,accent)+text(71,76,"Start",18,paper)+box(192,17,105,43)+text(244,45,"Sign in",16)+
         box(192,80,105,43)+text(244,108,"Join",16)
     };
     return name => {
+      const thumbnail=recipes.find(r=>r.name===name)?.thumbnail;
+      if (thumbnail?.startsWith("/api/extensions/")) return `<img class="recipeArt" alt="" src="${esc(thumbnail)}" loading="lazy">`;
       if (!Object.hasOwn(art,name)) return sample("recipe",name);
       return `<svg class="recipeArt" data-group="${category(name)}" viewBox="0 0 320 140" aria-hidden="true">${art[name]()}</svg>`;
     };
@@ -207,7 +210,7 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
       ${pins?`<div class="flow"><small>Pinned</small>${pins}</div>`:""}</div>`:
       `<div class="summary flow">Choose a home for new jellies. ${button("project","Create project")}</div>`;
     const nav=tabs.map(([t,h],i)=>button("tab",`${t}${i===3&&n?" · "+n:""}<small>${h}</small>`,i,i===tab?"selected":"")).join("");
-    const facets=tab===1?["All",...new Set(recipes.map(r=>category(r.name)))]:["All","Pinned","Updates"];
+    const facets=tab===1?["All",...new Set(recipes.map(r=>category(r.name))),...new Set(recipes.map(r=>r.extension?"Extension: "+r.extension:"Built-in"))]:["All","Pinned","Updates",...new Set(templates.filter(t=>t.extension).map(t=>"Extension: "+t.extension))];
     const search=`<div class="flow"><input id="st-search" class="stretch" type="search" aria-label="Search library" placeholder="Search ${tabs[tab][0].toLowerCase()}…" value="${esc(query)}">
       ${tab===2?`<label class="flow">Preview with <select id="st-example"><option value="">Suggested examples</option>${options([...new Set(designs.map(d=>d.example).filter(Boolean))].sort((a,b)=>recipeTitle(a).localeCompare(recipeTitle(b))),example,recipeTitle)}</select></label>`:
         `<select id="st-filter" aria-label="Filter ${tabs[tab][0].toLowerCase()}">${options(facets,filter)}</select>${tab===1?"":button("save","+ Save from jelly")}`}</div>`;
@@ -221,12 +224,12 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
       const cards=designs.filter(matches).map(d=>button("design",
         `${sample("recipe",exampleFor(d.name),null,false,d.name)}
         <span class="caption"><span class="flow"><strong class="stretch">${esc(label(d))}</strong>${d.name===design?pill("Current"):"↗"}</span>
-        <small>${esc(d.about||"Household design")} · ${d.projects.length} project${d.projects.length===1?"":"s"}</small></span>`,d.name,"card"));
+        <small>${esc(d.about||"Household design")}${d.extension?" - "+esc(d.extension):""} · ${d.projects.length} project${d.projects.length===1?"":"s"}</small></span>`,d.name,"card"));
       box.innerHTML=cards.length?`<div class="cards">${cards.join("")}</div>`:button("reset","Clear filters");
       return;
     }
     const items=(tab===1?recipes:templates).filter(matches).filter(t=>filter==="All"||
-      (tab===1?category(t.name)===filter:filter==="Updates"?behind(t):prefs.pinned.includes(t.name)));
+      (tab===1?category(t.name)===filter || (t.extension?"Extension: "+t.extension:"Built-in")===filter:filter.startsWith("Extension: ")?filter==="Extension: "+t.extension:filter==="Updates"?behind(t):prefs.pinned.includes(t.name)));
     if (!items.length) {
       box.innerHTML=templates.length||tab===1?`<p>No matches. ${button("reset","Clear filters")}</p>`:
         `<div class="summary"><h3>Build your template library</h3><p>Save a jelly you want to reuse, or start with a built-in recipe. To install from a trusted catalog, ask your agent to run <code>jelly catalog --install NAME</code>.</p><div class="flow">${button("save","Save from jelly")}${button("tab","Explore recipes",1,"primary")}</div></div>`;
@@ -244,7 +247,7 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
       return button(kind,`${thumb}<span class="caption">
         <span class="flow"><strong class="stretch">${esc(title)}</strong>${t.latest?"v"+t.latest:"↗"}</span>
         <small>${esc(t.about)}</small>
-        <span class="flow">${t.latest?tags(t):pill(category(t.name))}</span></span>`,t.name,"card");
+        <span class="flow">${t.latest?tags(t):pill(category(t.name))}${t.extension?pill(t.extension):""}</span></span>`,t.name,"card");
     });
     box.innerHTML=`<div class="cards">${cards.join("")}</div>`;
   }
@@ -437,6 +440,8 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
     }
   }
   dialog.addEventListener("click",e=>{
+    const ext=e.target.closest("[data-extension-action]");
+    if (ext) { dialog.close(); return extensionUI.activate(ext,null,dialog.dataset.project); }
     const b=e.target.closest("[data-action]");
     if(b?.dataset.action==="close"||e.target===dialog&&dialog.classList.contains("context")) dialog.close();
     else if(b) run(()=>act(b));

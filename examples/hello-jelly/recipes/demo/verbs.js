@@ -1,0 +1,1 @@
+const verbs = {add(state){state.count++}};

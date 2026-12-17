@@ -1,0 +1,41 @@
+﻿{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "jelly extension manifest",
+  "type": "object",
+  "required": ["schemaVersion", "kind", "name", "title", "version", "extensionApi", "permissions", "contributes"],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "kind": {"const": "extension"},
+    "name": {"$ref": "#/$defs/name"},
+    "title": {"$ref": "#/$defs/text"},
+    "description": {"type": "string"},
+    "version": {"type": "string", "maxLength": 128, "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$"},
+    "extensionApi": {"const": 1},
+    "category": {"$ref":"#/$defs/text"},
+    "requires": {"type":"array","items":{"const":"media"},"uniqueItems":true},
+    "permissions": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+    "contributes": {
+      "type": "object",
+      "properties": {
+        "attachment": {"type":"object","required":["kind","verb","extensions"],"properties":{"kind":{"$ref":"#/$defs/name"},"verb":{"type":"string","pattern":"^[a-zA-Z0-9_-]{1,64}$"},"extensions":{"type":"array","minItems":1,"items":{"type":"string","pattern":"^[a-z0-9]{1,16}$"}}}},
+        "recipes": {"$ref": "#/$defs/names"},
+        "templates": {"$ref": "#/$defs/names"},
+        "designs": {"$ref": "#/$defs/names"},
+        "pages": {"type": "array", "items": {"allOf": [{"$ref": "#/$defs/titled"}, {"required": ["entry"], "properties": {"entry": {"$ref": "#/$defs/ui"}}}]}},
+        "sidebar": {"type": "array", "items": {"type": "object", "required": ["title", "page"], "properties": {"title": {"$ref": "#/$defs/text"}, "page": {"$ref": "#/$defs/name"}}}},
+        "actions": {"type": "array", "items": {"allOf": [{"$ref": "#/$defs/titled"}, {"required": ["location"], "properties": {"location": {"enum": ["jelly.toolbar", "jelly.context", "project.context"]}, "job": {"$ref": "#/$defs/name"}, "page": {"$ref": "#/$defs/name"}, "when": {"$ref": "#/$defs/when"}}, "oneOf": [{"required": ["job"]}, {"required": ["page"]}]}]}},
+        "panels": {"type": "array", "items": {"allOf": [{"$ref": "#/$defs/titled"}, {"required": ["slot", "entry"], "properties": {"slot": {"type": "string", "pattern": "^jelly\\.panel(\\..+)?$"}, "entry": {"$ref": "#/$defs/ui"}, "when": {"$ref": "#/$defs/when"}}}]}},
+        "skills": {"type": "array", "items": {"type": "object", "required": ["id", "path"], "properties": {"id": {"$ref": "#/$defs/name"}, "path": {"type": "string", "pattern": "^skills/.+/SKILL\\.md$"}}}}
+      }
+    },
+    "service": {"type": "object", "required": ["runtime", "entry"], "properties": {"runtime": {"enum": ["python3", "node"]}, "entry": {"$ref": "#/$defs/text"}, "jobs": {"type": "array", "items": {"$ref": "#/$defs/titled"}}}}
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1},
+    "name": {"type": "string", "pattern": "^[a-z0-9_-]{1,64}$"},
+    "names": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/name"}},
+    "titled": {"type": "object", "required": ["id", "title"], "properties": {"id": {"$ref": "#/$defs/name"}, "title": {"$ref": "#/$defs/text"}}},
+    "ui": {"type": "string", "pattern": "^ui/.+\\.html$"},
+    "when": {"type": "object", "required": ["kind"], "properties": {"kind": {"$ref": "#/$defs/text"}}}
+  }
+}

@@ -7,6 +7,9 @@ mod design;
 mod disk;
 mod doctor;
 mod feed;
+mod extensions;
+mod extension_cli;
+mod extension_service;
 mod household;
 mod op;
 mod pr;
@@ -169,7 +172,7 @@ fn run(cli: Cli) -> Result<(), CommandError> {
 }
 
 fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), String>) -> Result<(), CommandError> {
-    if !matches!(cli.cmd, Cmd::Serve { .. } | Cmd::Recipes { .. } | Cmd::Relay { .. } | Cmd::Takedown { .. } | Cmd::Setup { .. } | Cmd::Update | Cmd::Doctor | Cmd::PlanApproved | Cmd::Use { .. } | Cmd::Catalog { rm: true, .. } | Cmd::Catalog { check: Some(_), .. }) && startup::is_default_endpoint(&cli.url) {
+    if !matches!(cli.cmd, Cmd::Extension { .. } | Cmd::Serve { .. } | Cmd::Recipes { .. } | Cmd::Relay { .. } | Cmd::Takedown { .. } | Cmd::Setup { .. } | Cmd::Update | Cmd::Doctor | Cmd::PlanApproved | Cmd::Use { .. } | Cmd::Catalog { rm: true, .. } | Cmd::Catalog { check: Some(_), .. }) && startup::is_default_endpoint(&cli.url) {
         cli.url = startup::DEFAULT_URL.into();
         let quiet = matches!(cli.cmd, Cmd::Hear { hook: true, .. });
         if let Err(e) = start(&cli.url, quiet) {
@@ -219,6 +222,7 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
         }
     }
     match cli.cmd {
+        Cmd::Extension { action } => extension_cli::run(action, &cli.url, &by),
         Cmd::Identity { name } => household::identity(&cli.url, name, &by, json),
         Cmd::Owner { name, set, household: shared } => {
             let name = id(&name)?;
@@ -343,6 +347,14 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
             Ok(())
         }
         Cmd::Make { name, from, recipe, view, verbs, state, replace, about, template: None } => {
+            if let Some(key) = recipe.as_deref().filter(|n| recipes::get(n).is_err()) {
+                if replace || from.is_some() || view.is_some() || verbs.is_some() || state.is_some() {
+                    return Err("extension recipes require a fresh jelly without source overrides".into());
+                }
+                let url = format!("{}/api/recipes/{}",cli.url,encode(key));
+                let body = json!({"name":name,"project":project(),"by":by,"about":about});
+                return report(send("POST",&url,body).map_err(|e|format!("no recipe {key:?} available: {e}"))?);
+            }
             let recipe = recipe.map(|r| recipes::get(&r)).transpose()?;
             sync_design(&cli.url, &project());
             let in_from = |file: &str| from.as_ref().map(|d| d.join(file));
@@ -466,10 +478,20 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
             for r in recipes::RECIPES {
                 output(format_args!("{:<9} {}\n", r.name, r.use_when()))?;
             }
+            // Built-in recipes remain available offline, without starting a daemon.
+            for recipe in extension_cli::recipes(&cli.url) {
+                output(format_args!("{:<9} {}\n", recipe["name"].as_str().unwrap_or_default(), recipe["about"].as_str().unwrap_or_default()))?;
+            }
             output(format_args!("\nRead one: jelly recipes plan. Make a jelly from it: jelly make NAME --recipe plan.\n"))
         }
         Cmd::Recipes { name: Some(name), out: None } => {
-            output(format_args!("{}", recipes::get(&name)?.text("RECIPE.md").unwrap_or("")))
+            if let Ok(r) = recipes::get(&name) {
+                return output(format_args!("{}", r.text("RECIPE.md").unwrap_or("")));
+            }
+            if let Some(item) = extension_cli::recipes(&cli.url).iter().find(|r| r["name"] == name) {
+                return output(format_args!("{}", item["guide"].as_str().unwrap_or_default()));
+            }
+            Err(recipes::get(&name).err().unwrap_or_default().into())
         }
         Cmd::Recipes { name: Some(name), out: Some(dir) } => {
             let r = recipes::get(&name)?;

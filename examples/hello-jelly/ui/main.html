@@ -1,0 +1,15 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{font:16px/1.5 system-ui;color-scheme:light dark;color:CanvasText;margin:24px}button{font:inherit;background:#126855;color:white;padding:8px 14px;border:0;border-radius:9px}pre{white-space:pre-wrap}</style></head>
+<body><h2>Hello Jelly</h2><p></p><button>Run example</button><pre role="status"></pre>
+<script>
+(async()=>{
+ const ctx=await jelly.ready, items=await jelly.jellies.list();
+ const target=ctx.jelly||items[0]?.name;
+ document.querySelector("p").textContent=items.length+" jellies · "+(target||"Create a jelly first");
+ const button=document.querySelector("button"), output=document.querySelector("pre");
+ button.disabled=!target;
+ button.onclick=async()=>{try{
+ const job=await jelly.jobs.run("example-job",target);
+ output.textContent=JSON.stringify(job,null,2);
+ }catch(e){output.textContent=e.message}};
+})()
+</script></body></html>

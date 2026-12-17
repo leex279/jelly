@@ -130,6 +130,7 @@ pub enum Status {
     Same(Option<u64>),
     /// The daemon has something else under this name.
     Differs(Option<u64>),
+    Extension { installed: String, offered: String, enabled: bool },
 }
 
 impl Status {
@@ -139,6 +140,10 @@ impl Status {
             Status::Missing => "not installed".into(),
             Status::Same(n) => n.map_or("installed".into(), |n| format!("installed (v{n})")),
             Status::Differs(n) => format!("newer in catalog (installed{})", v(n)),
+            Status::Extension { installed, offered, enabled } => {
+                let state = if *enabled { "enabled" } else { "disabled" };
+                if installed == offered { format!("installed ({installed}, {state})") } else { format!("catalog {offered} (installed {installed}, {state})") }
+            }
         }
     }
 }
@@ -179,14 +184,15 @@ pub struct Kind {
     /// Judges the item's files, and changes nothing.
     pub read: fn(&Item) -> Result<(), String>,
     /// How the item stands against the daemon.
-    pub installed: fn(&Client, &Item) -> Result<Status, String>,
+    pub installed: fn(&Path, &Client, &Item) -> Result<Status, String>,
     /// Puts the item in through the daemon's existing route.
-    pub install: fn(&Client, &Item, &Origin, bool) -> Result<Installed, String>,
+    pub install: fn(&Path, &Client, &Item, &Origin, bool) -> Result<Installed, String>,
 }
 
 pub const KINDS: &[Kind] = &[
     Kind { name: "template", folder: "templates", safety: Safety::Inert, read: template_read, installed: template_installed, install: template_install },
     Kind { name: "design", folder: "designs", safety: Safety::Inert, read: design_read, installed: design_installed, install: design_install },
+    Kind { name: "extension", folder: "extensions", safety: Safety::Runs, read: extension_read, installed: extension_installed, install: extension_install },
 ];
 
 /// The daemon an install goes to.
@@ -229,7 +235,7 @@ fn template_read(item: &Item) -> Result<(), String> {
     Ok(())
 }
 
-fn template_installed(c: &Client, item: &Item) -> Result<Status, String> {
+fn template_installed(_home: &Path, c: &Client, item: &Item) -> Result<Status, String> {
     let name = &item.manifest.name;
     let Some(info) = c.get(&format!("/api/templates/{name}"))? else { return Ok(Status::Missing) };
     let latest = info["latest"].as_u64().unwrap_or(0);
@@ -240,7 +246,7 @@ fn template_installed(c: &Client, item: &Item) -> Result<Status, String> {
     Ok(if same { Status::Same(Some(latest)) } else { Status::Differs(Some(latest)) })
 }
 
-fn template_install(c: &Client, item: &Item, from: &Origin, _yes: bool) -> Result<Installed, String> {
+fn template_install(_home: &Path, c: &Client, item: &Item, from: &Origin, _yes: bool) -> Result<Installed, String> {
     let name = &item.manifest.name;
     let files: Files = template::read_dir(&item.dir)?;
     let saved = crate::send("PUT", &format!("{}/api/templates/{name}", c.url), template::save_body(&files, &from.note(), &c.by))?;
@@ -258,6 +264,33 @@ fn template_install(c: &Client, item: &Item, from: &Origin, _yes: bool) -> Resul
     Ok(Installed { version: Some(n), said })
 }
 
+fn extension_read(item: &Item) -> Result<(), String> {
+    crate::extensions::validate(&item.dir).map(|_| ())
+}
+
+fn extension_local(c: &Client) -> Result<(), String> {
+    let url = url::Url::parse(&c.url).map_err(|e| e.to_string())?;
+    if matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")) { Ok(()) }
+    else { Err("extensions are installed only on the local host".into()) }
+}
+
+fn extension_installed(home: &Path, c: &Client, item: &Item) -> Result<Status, String> {
+    extension_local(c)?;
+    let installed = crate::extensions::list(home)?;
+    Ok(if let Some(m) = installed.iter().find(|m| m["name"] == item.manifest.name) {
+        Status::Extension {
+            installed: m["version"].as_str().unwrap_or_default().into(),
+            offered: item.manifest.extra["version"].as_str().unwrap_or_default().into(),
+            enabled: m["enabled"].as_bool().unwrap_or(false),
+        }
+    } else { Status::Missing })
+}
+
+fn extension_install(home: &Path, c: &Client, item: &Item, _from: &Origin, yes: bool) -> Result<Installed, String> {
+    extension_local(c)?;
+    Ok(Installed { version: None, said: crate::extensions::install(home, &item.dir, yes)? })
+}
+
 const DESIGN: &str = "DESIGN.md";
 
 fn design_text(item: &Item) -> Result<String, String> {
@@ -271,7 +304,7 @@ fn design_read(item: &Item) -> Result<(), String> {
     design_text(item).map(|_| ())
 }
 
-fn design_installed(c: &Client, item: &Item) -> Result<Status, String> {
+fn design_installed(_home: &Path, c: &Client, item: &Item) -> Result<Status, String> {
     let want = design_text(item)?;
     Ok(match c.text(&format!("/api/designs/{}", item.manifest.name))? {
         None => Status::Missing,
@@ -280,7 +313,7 @@ fn design_installed(c: &Client, item: &Item) -> Result<Status, String> {
     })
 }
 
-fn design_install(c: &Client, item: &Item, from: &Origin, yes: bool) -> Result<Installed, String> {
+fn design_install(_home: &Path, c: &Client, item: &Item, from: &Origin, yes: bool) -> Result<Installed, String> {
     let name = &item.manifest.name;
     let text = design_text(item)?;
     let exists = c.text(&format!("/api/designs/{name}"))?.is_some_and(|have| have != text);
@@ -682,7 +715,7 @@ pub fn install_one(home: &Path, kinds: &[Kind], client: &Client, spec: &str, yes
     }
     let from = Origin { catalog: &entry.name, commit: &entry.commit };
     said.push(format!("{} {name}: published in {} ({}) @{}", kind.name, entry.name, entry.source, from.short()));
-    let installed = match (kind.installed)(client, &item)? {
+    let installed = match (kind.installed)(home, client, &item)? {
         Status::Same(version) => {
             if receipt(home, kind.name, name).is_none_or(|r| r.commit != entry.commit || r.catalog != entry.name) {
                 write_receipt(home, &entry, &item, version)?;
@@ -690,7 +723,7 @@ pub fn install_one(home: &Path, kinds: &[Kind], client: &Client, spec: &str, yes
             said.push(format!("{} {name}: already at {} @{}{}", kind.name, entry.name, from.short(), version.map(|v| format!(" (v{v})")).unwrap_or_default()));
             return Ok(());
         }
-        _ => (kind.install)(client, &item, &from, yes)?,
+        _ => (kind.install)(home, client, &item, &from, yes)?,
     };
     // Last, so a receipt always names something the daemon accepted.
     write_receipt(home, &entry, &item, installed.version)?;
@@ -707,7 +740,7 @@ pub struct Row {
 
 /// Every item of a catalog by kind, with how it stands. The first time the
 /// daemon cannot be asked, the rest say only that and the reason is returned.
-pub fn rows(root: &Path, kinds: &[Kind], client: &Client) -> (Vec<Row>, Option<String>) {
+pub fn rows(home: &Path, root: &Path, kinds: &[Kind], client: &Client) -> (Vec<Row>, Option<String>) {
     let mut down: Option<String> = None;
     let mut out = Vec::new();
     for s in scan(root, kinds) {
@@ -719,7 +752,7 @@ pub fn rows(root: &Path, kinds: &[Kind], client: &Client) -> (Vec<Row>, Option<S
                 let text = match inspect(&item, kinds) {
                     Err(why) => why,
                     Ok(_) if down.is_some() => "status unknown".into(),
-                    Ok(kind) => match (kind.installed)(client, &item) {
+                    Ok(kind) => match (kind.installed)(home, client, &item) {
                         Ok(status) => status.text(),
                         Err(e) => {
                             down = Some(e);
@@ -747,7 +780,7 @@ pub fn listing(home: &Path, kinds: &[Kind], client: &Client, only: Option<&str>)
     for e in catalogs.iter().filter(|c| only.is_none_or(|n| c.name == n)) {
         let tag = e.tag.as_ref().map(|t| format!(" ({t})")).unwrap_or_default();
         lines.push(format!("{}  {}{tag} @{}", e.name, e.source, e.commit.get(..7).unwrap_or(&e.commit)));
-        let (rows, down) = rows(&dir_of(home, e), kinds, client);
+        let (rows, down) = rows(home, &dir_of(home, e), kinds, client);
         if rows.is_empty() { lines.push("  no items".into()); }
         lines.extend(rows.iter().map(|r| format!("  {} {}  {}", r.kind, r.name, r.text)));
         lines.extend(down.map(|d| format!("  status unknown: {d}")));
@@ -776,7 +809,11 @@ pub fn check(dir: &Path, kinds: &[Kind]) -> (Vec<String>, Vec<String>) {
         match s.item {
             Err(why) => errors.push(format!("{at}: {why}")),
             Ok(item) => {
-                warnings.extend(unknown_keys(&item.manifest.extra, &item.manifest.compatibility).into_iter().map(|k| format!("{at}: unknown key {k} is ignored")));
+                let mut extra = item.manifest.extra.clone();
+                if item.manifest.kind == "extension" {
+                    for key in ["title", "version", "extensionApi", "permissions", "contributes", "service", "category", "requires"] { extra.remove(key); }
+                }
+                warnings.extend(unknown_keys(&extra, &item.manifest.compatibility).into_iter().map(|k| format!("{at}: unknown key {k} is ignored")));
                 if let Err(why) = inspect(&item, kinds) { errors.push(format!("{at}: {why}")); }
             }
         }
@@ -928,14 +965,14 @@ mod tests {
     fn fake_read(item: &Item) -> Result<(), String> {
         if item.dir.join("ok").exists() { Ok(()) } else { Err("no ok file".into()) }
     }
-    fn fake_installed(_: &Client, item: &Item) -> Result<Status, String> {
+    fn fake_installed(_: &Path, _: &Client, item: &Item) -> Result<Status, String> {
         Ok(match item.manifest.name.as_str() {
             "same" => Status::Same(None),
             "old" => Status::Differs(Some(2)),
             _ => Status::Missing,
         })
     }
-    fn fake_install(_: &Client, item: &Item, from: &Origin, _: bool) -> Result<Installed, String> {
+    fn fake_install(_: &Path, _: &Client, item: &Item, from: &Origin, _: bool) -> Result<Installed, String> {
         Ok(Installed { version: Some(1), said: format!("fake {} installed {}", item.manifest.name, from.note()) })
     }
     const FAKE: Kind = Kind { name: "fake", folder: "fakes", safety: Safety::Runs, read: fake_read, installed: fake_installed, install: fake_install };
@@ -962,7 +999,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fake_catalog(dir.path());
         let kinds = [FAKE];
-        let (rows, down) = rows(dir.path(), &kinds, &client());
+        let (rows, down) = rows(dir.path(), dir.path(), &kinds, &client());
         assert_eq!(down, None);
         let text = |kind: &str, name: &str| rows.iter().find(|r| r.kind == kind && r.name == name).unwrap_or_else(|| panic!("{kind} {name}")).text.clone();
         assert_eq!(text("fake", "new"), "not installed · new item");

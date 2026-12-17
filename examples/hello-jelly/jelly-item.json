@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "kind": "extension",
+  "name": "hello-jelly",
+  "title": "Hello Jelly",
+  "version": "1.0.0",
+  "extensionApi": 1,
+  "description": "A working example of extension pages, skills and jobs.",
+  "permissions": [
+    "jellies.read",
+    "extension.storage",
+    "jobs.run"
+  ],
+  "contributes": {
+    "recipes": [
+      "demo"
+    ],
+    "templates": [
+      "demo-template"
+    ],
+    "designs": [
+      "demo-design"
+    ],
+    "pages": [
+      {
+        "id": "dashboard",
+        "title": "Example Dashboard",
+        "entry": "ui/main.html"
+      }
+    ],
+    "sidebar": [
+      {
+        "title": "Hello Jelly",
+        "page": "dashboard"
+      }
+    ],
+    "actions": [
+      {
+        "id": "example",
+        "title": "Open example",
+        "location": "project.context",
+        "page": "dashboard"
+      },
+      {
+        "id": "test",
+        "title": "Run example",
+        "location": "jelly.context",
+        "job": "example-job"
+      }
+    ],
+    "panels": [
+      {
+        "id": "summary",
+        "title": "Example",
+        "slot": "jelly.panel",
+        "entry": "ui/main.html"
+      }
+    ],
+    "skills": [
+      {
+        "id": "example",
+        "path": "skills/example/SKILL.md"
+      }
+    ]
+  },
+  "service": {
+    "runtime": "python3",
+    "entry": "service/worker.py",
+    "jobs": [
+      {
+        "id": "example-job",
+        "title": "Example job"
+      }
+    ]
+  }
+}
