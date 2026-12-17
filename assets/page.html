@@ -460,7 +460,21 @@
   #extensionPanels summary small { margin-left:8px; color:var(--muted); font-weight:400 }
   #extensionPanels iframe { display:block; height:230px; margin-top:8px; border:1px solid var(--line); border-radius:10px }
   #extensionToolbar { display:contents }
-  .extensionDialog .extensionCard { display:grid; gap:9px; border:1px solid var(--line); padding:16px; border-radius:12px; margin-top:12px }
+  .studioDialog.extensionDialog { width:min(690px,96vw) }
+  .extensionDialog .extensionCard { display:grid; gap:11px; grid-template-columns:minmax(0,1fr); border:1px solid var(--line); padding:16px; border-radius:12px }
+  .extensionDialog .extVersion { color:var(--muted); font:normal 13px var(--jy-mono,monospace); margin-left:6px }
+  .extensionDialog .extStatus, .extensionDialog .extItems span { font-size:12px; padding:4px 8px; border-radius:7px; color:var(--muted); background:var(--page); font-weight:600 }
+  .extensionDialog .extStatus[data-active=true] { color:var(--brand-soft-ink); background:var(--brand-soft) }
+  .extensionDialog .extStatus::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:currentColor; margin-right:6px }
+  .extensionDialog .extItems { gap:6px }
+  .extensionDialog summary { cursor:pointer; font-size:14px; font-weight:600; overflow-wrap:anywhere }
+  .extensionDialog .extAccess { color:var(--muted); padding:9px 0; border-top:1px solid var(--line) }
+  .extensionDialog .extAccess code { display:block; font-size:13px; overflow-wrap:anywhere; margin:6px 0 }
+  .extensionDialog [role=alert]:empty { display:none }
+  .extensionDialog #extensionDetail { display:grid; gap:12px; grid-template-columns:minmax(0,1fr) }
+  .extensionDialog [data-runs] { color:var(--muted); font-size:14px; display:grid; gap:8px; grid-template-columns:minmax(0,1fr) }
+  .extensionDialog #extensionDetail a { color:var(--brand-soft-ink); font-weight:600; text-decoration:none }
+  .extensionDialog #extensionDetail a:hover { text-decoration:underline }
   .extensionDialog .extensionCard p { margin:0 }
   .extensionDialog pre { background:var(--page); border:1px solid var(--line); border-radius:8px; padding:12px; overflow:auto }
   .extensionDialog textarea { width:100%; background:var(--page); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:12px; font:12px var(--jy-mono) }

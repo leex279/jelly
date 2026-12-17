@@ -227,26 +227,62 @@ function installExtensions({esc, enc, current, go, drawer, say, render, refreshP
       panels.append(section);
     }
   }
+  function packageCard(e) {
+    const id = esc(e.name);
+    const entries = [
+      ["pages", "page"], ["panels", "panel"], ["actions", "action"],
+      ["recipes", "recipe"], ["designs", "design"], ["templates", "template"],
+      ["skills", "skill"], ["jobs", "job"]
+    ].flatMap(([key,label]) => {
+      const n = (key==="jobs" ? e.service : e.contributes)?.[key]?.length;
+      return n ? [`<span>${n} ${label}${n===1?"":"s"}</span>`] : [];
+    });
+    const details = e.enabled ? `<button class="primary" data-details="${id}">Details & settings</button>` : "";
+    const versions = e.versions?.length>1 ? `<small>Installed versions · ${esc(e.versions.join(", "))}</small>` : "";
+    return `<article class="extensionCard">
+      <div class="flow">
+        <h3 class="stretch"><span>${esc(e.title || e.name)}</span> <span class="extVersion">v${esc(e.version)}</span></h3>
+        <span class="extStatus" data-active="${!!e.enabled}">${e.enabled?"Enabled":"Disabled"}</span>
+      </div>
+      <p>${esc(e.error || e.description || e.name)}</p>
+      <div class="flow extItems">${entries.join("")}</div>
+      ${versions}
+      <details class="extAccess"><summary>Permissions (${e.permissions?.length||0})</summary>
+        <code>${esc((e.permissions||[]).join(", ") || "None")}</code>
+      </details>
+      <div class="flow">${details}<button data-toggle="${id}">${e.enabled?"Disable":"Enable"} for household</button></div>
+    </article>`;
+  }
   async function manager() {
     drawer(false);
     await refresh();
     render();
-    dialog.innerHTML='<div class="flow topline"><h2 class="stretch">Extensions</h2><button data-close>Close ×</button></div><div class="inside"><p>Extend Jelly with recipes, tools and integrations. Changes here apply to the whole household. Install or update packages on the host.</p><div class="summary"><code>jelly extension install PATH --yes</code><br><code>jelly extension --help</code></div>'+
-      (error?'<p role="alert">'+esc(error)+'</p>':extensions.map(e => '<article class="extensionCard"><div class="flow"><strong class="stretch">'+esc(e.title || e.name)+'</strong><span class="pill">'+(e.enabled?"Enabled":"Disabled")+'</span><span class="pill">v'+esc(e.version)+'</span></div><p>'+esc(e.error||e.description||e.name)+'</p><small>Installed versions: '+esc((e.versions||[e.version]).join(", "))+'</small><div class="flow">'+Object.entries(e.contributes||{}).filter(([,v])=>Array.isArray(v)&&v.length).map(([k,v])=>'<span class="pill">'+v.length+' '+esc(k)+'</span>').join("")+'</div><p><small>Permissions</small><br>'+esc((e.permissions||[]).join(", ") || "None")+'</p><div class="flow">'+(e.enabled?'<button data-details="'+esc(e.name)+'">Details & settings</button>':'')+'<button data-toggle="'+esc(e.name)+'">'+(e.enabled?"Disable":"Enable")+' for household</button></div></article>').join("")||'<p>No extensions installed.</p>')+'</div>';
+    const content = error ? `<p role="alert">${esc(error)}</p>` : extensions.map(packageCard).join("") || "<p>No extensions installed.</p>";
+    dialog.innerHTML=`<div class="flow topline"><h2 class="stretch">Extensions</h2><button data-close>Close ×</button></div>
+      <div class="inside">
+        <p>Changes apply to everyone in this household.</p>
+        ${content}
+        <details class="extAccess" ${extensions.length?"":"open"}>
+          <summary>Install or update an extension</summary>
+          <p>Review the package first. Run these commands on the Jelly host.</p>
+          <code>jelly extension check PATH</code><code>jelly extension install PATH --yes</code>
+        </details>
+        <p role="alert"></p>
+      </div>`;
     if (!dialog.open) dialog.showModal();
   }
   async function details(id) {
     const e = find(id);
     if (!e) return;
-    dialog.innerHTML='<div class="flow topline"><h2 class="stretch">'+esc(e.title)+'</h2><button data-back>Back</button><button data-close>Close ×</button></div><div class="inside"><div id="extensionDetail"></div></div>';
+    dialog.innerHTML='<div class="flow topline"><h2 class="stretch">'+esc(e.title)+'</h2><button data-back>Back</button><button data-close>Close ×</button></div><div class="inside"><div id="extensionDetail">Loading details…</div><p role="alert"></p></div>';
     const box = dialog.querySelector("#extensionDetail");
     const health = e.service && await request(base(e)+"/health").catch(e=>({error:e.message}));
     const targets = current().jellies.filter(j=>!j.archived && j.name!=="page");
     const jobs = (e.service?.jobs || []).filter(()=>e.permissions.includes("jobs.run"));
-    box.innerHTML=(health?'<h3>Background service</h3><p>'+esc(health.ok?"Healthy":health.error || "Unavailable")+'</p>':"")+
-      (jobs.length?'<h3>Jobs</h3><div class="flow"><select aria-label="Target jelly" data-target>'+targets.map(j=>'<option>'+esc(j.name)+'</option>').join("")+'</select>'+
-        jobs.map(job=>'<button data-run="'+esc(job.id)+'" '+(targets.length && health?.ok?"":"disabled")+'>'+esc(job.title)+'</button>').join("")+
-        '<button data-history>Refresh history</button></div><div data-runs></div>':"")+
+    box.innerHTML=(health?'<div class="summary"><div class="flow"><strong class="stretch">Background service</strong><span class="extStatus" data-active="'+!!health.ok+'">'+(health.ok?"Healthy":"Unavailable")+'</span></div>'+(health.ok?"":'<p>'+esc(health.error || "Check the service on the Jelly host.")+'</p>')+'</div>':"")+
+      (jobs.length?'<h3>Run a job</h3><div class="flow"><select class="stretch" aria-label="Target jelly" data-target>'+targets.map(j=>'<option>'+esc(j.name)+'</option>').join("")+'</select>'+
+        jobs.map(job=>'<button class="primary" data-run="'+esc(job.id)+'" '+(targets.length && health?.ok?"":"disabled")+'>'+esc(job.title)+'</button>').join("")+
+        '</div><div class="flow"><h3 class="stretch">Recent jobs</h3><button data-history>Refresh history</button></div><div data-runs></div>':"")+
       (e.permissions?.includes("extension.storage")?'<h3>Settings</h3><p>Edit the extension’s stored JSON settings.</p><textarea aria-label="Extension settings" rows="8"></textarea><div class="flow"><button data-save="'+esc(id)+'">Save settings</button><span role="status"></span></div>':"")+
       (e.contributes?.pages||[]).map(p=>'<p><a href="'+href(e,p.id)+'">'+esc(p.title)+' ↗</a></p>').join("");
     if (jobs.length) {
@@ -294,7 +330,10 @@ function installExtensions({esc, enc, current, go, drawer, say, render, refreshP
         await bridge(find(b.dataset.save),{},"storage.set",[value]);
         dialog.querySelector("[role=status]").textContent="Settings saved.";
       }
-    } catch(e) { say(e.message); }
+    } catch(e) {
+      const alert = dialog.querySelector("[role=alert]");
+      if (alert) alert.textContent=e.message; else say(e.message);
+    }
   });
   document.getElementById("rail").addEventListener("click", e => {
     if(e.target.closest("#extensionsOpen")) manager().catch(e=>say(e.message));
