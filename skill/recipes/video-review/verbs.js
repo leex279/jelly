@@ -22,6 +22,14 @@ const verbs = {
     v.notes.push({seconds, kind, text, by, at_ms});
     if (kind === "change") v.verdict = {status:"changes", by, at_ms};
   },
+  resolve(state, {src, index, resolved}, {by, at_ms}) {
+    const v = cut(state, {src});
+    const note = Number.isInteger(index) && v.notes[index];
+    if (!note || note.kind === "good" || typeof resolved !== "boolean")
+      throw Error("Wähle eine Frage oder einen Änderungswunsch.");
+    if (!!note.resolution !== resolved)
+      note.resolution = resolved ? {by, at_ms} : null;
+  },
   decide(state, args, {by, at_ms}) {
     const v = cut(state, args);
     if (!["approved","changes","pending"].includes(args.status)) throw new Error("Ungültiger Status.");

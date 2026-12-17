@@ -393,9 +393,22 @@ a jelly another agent made.
 
 ## Recipes
 
+**Design for the return visit.** For everyday tools open on the work. Put the
+next unresolved item, current step or useful control beside a short title.
+Keep working titles around 20–28px, avoid promotional heroes and check the
+split view and phone layout. Stack or relabel diagrams before text gets tiny.
+Choose the layout from the task: media beside notes, a guided step, a compact
+overview, a readable document or controls paired with live results. Match the
+project design independently. Keep experiments local until saved. For personal
+progress use the verb's actor and show the current profile's place. Shared
+tasks and decisions should stay shared. Start new copies without old progress.
+
 Use the project-aware recipes when they fit. Read the guide with
 `jelly recipes NAME` and replace the example data with the person's topic.
 
+- For shared work use `checklist` with owners, due labels and stable IDs.
+- For lookup use `handbook`. For cost scenarios use `calculator` with stated units.
+- Use `video-review` for actual cuts. Resolve addressed notes separately from approval.
 - Teach in steps with `lesson` or practice recall with `flashcards`.
 - Follow a service request with `architecture` or compare packet paths with `network`.
 - Try two layouts with `mockup` or walk a branching journey with `wireflow`.

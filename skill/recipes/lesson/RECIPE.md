@@ -7,3 +7,5 @@ Each step has a label, explanation, choices, correct answer index and reason. St
 Replace the example data in `state.json` before making a copy. Keep arrays nonempty and indexes zero-based. The view follows the project design.
 
 Verbs: `choose`, `next`. Buttons pass a numeric `index` in the verb arguments.
+
+Progress follows the acting profile in `learners`. Guests share a track. Omit `learners` for fresh copies.

@@ -1,0 +1,29 @@
+{
+  "title": "Before we travel",
+  "tasks": [
+    {
+      "id": "tickets",
+      "text": "Save tickets offline",
+      "owner": "Thomas",
+      "due": "Today"
+    },
+    {
+      "id": "plants",
+      "text": "Water the plants",
+      "owner": "Kerstin",
+      "due": "Tonight"
+    },
+    {
+      "id": "heating",
+      "text": "Set heating to away",
+      "owner": "Thomas",
+      "due": "Before leaving"
+    },
+    {
+      "id": "windows",
+      "text": "Check windows",
+      "owner": "Either",
+      "due": "Before leaving"
+    }
+  ]
+}

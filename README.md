@@ -180,7 +180,16 @@ same content. Select a card for a side-by-side preview before applying it.
 | Atelier | Comparing product screens | `mockup` |
 | Terminal | Before-and-after measurements | `experiment` |
 | Glacier | Milestones and task progress | `roadmap` |
-| Press | Branching user journeys | `wireflow` |
+| Home | Shared household tasks | `checklist` |
+
+The **Everyday** category also includes `handbook` for bookmarked guides and
+`calculator` for comparing costs. Sliders preview locally until you save the
+pair of values for everyone. Checklist completion is shared. The handbook,
+network walkthrough, lessons and flashcards remember each named profile's
+place. Guests share progress. Profiles separate progress within the same
+state, so anyone with access can still see the data and undo changes.
+In `video-review`, jump to the earliest unresolved note on a cut or reopen a
+resolved one. Only the explicit verdict controls approval.
 
 These recipes use project design tokens. Existing jellies with their own
 styling keep it. A household design with the same name takes precedence.

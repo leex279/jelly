@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" class="jy jy-guide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shared checklist</title>
+<link rel="stylesheet" href="assets/design.css">
+<style>
+.jy-guide main {max-width:780px}
+.jy-guide main .task {width:100%; display:grid; grid-template-columns:26px 1fr auto; align-items:center; gap:10px; padding:14px 10px}
+.task i {height:26px;border:1px solid var(--key); border-radius:50%; font-style:normal; text-align:center; line-height:24px}
+.task[aria-pressed=true] i {background:var(--key); color:var(--contrast)}
+.task[aria-pressed=true] b {text-decoration:line-through}
+.task small {display:block; margin-top:4px}
+.task em {font-style:normal; max-width:24vw}
+#tasks {display:grid; gap:6px}
+</style>
+</head>
+<body>
+<main>
+<div id="view"></div>
+<p role="alert"></p>
+</main>
+<script>
+const view = document.getElementById("view");
+const esc = value => String(value ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const report = error => document.querySelector("[role=alert]").textContent = error.message;
+let pending = false;
+view.onclick = async event => {
+  const button = event.target.closest("button");
+  if (!button || pending) return;
+  pending = true;
+  report({message:""});
+  try {
+    await jelly.do("toggle",{id:button.dataset.id, expected:button.getAttribute("aria-pressed")==="true"});
+  } catch (error) { report(error) }
+  finally { pending = false }
+};
+jelly.onState(({title,tasks}) => {
+  const focus = document.activeElement.dataset.id;
+  const count = tasks.filter(t => t.done).length;
+  view.innerHTML = `<header>Shared checklist <span role="status">${count} / ${tasks.length} done</span></header>
+    <h1>${esc(title)}</h1>
+    <div class="stack">
+      <div class="strip"><i style="width:${100*count/(tasks.length||1)}%"></i></div>
+      <div id="tasks">${tasks.map(t => `<button class="task" data-id="${esc(t.id)}" aria-pressed="${!!t.done}">
+        <i>${t.done?"✓":""}</i>
+        <span><b>${esc(t.text)}</b><small>${t.done?"Done · "+esc(jelly.who(t.done.by)):esc(t.due)}</small></span>
+        <em>${esc(t.owner||"Anyone")}</em></button>`).join("")}</div>
+      <p class="muted">${count===tasks.length?"All done ✓":"Tap a task to finish it or reopen it."}</p>
+    </div>`;
+  if (focus) Array.from(view.querySelectorAll("button")).find(b => b.dataset.id===focus)?.focus({preventScroll:true});
+});
+</script>
+</body></html>

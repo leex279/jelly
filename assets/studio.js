@@ -13,6 +13,7 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
   const pill = text => `<span class="pill">${esc(text)}</span>`;
   const names = () => current().projects.map(p=>p.name);
   const groups = {
+    Everyday:["checklist","handbook","calculator"],
     Learning:["lesson","flashcards","quiz"],
     Architecture:["architecture","network","map"],
     Product:["mockup","wireflow","compare"],

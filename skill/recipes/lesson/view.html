@@ -31,7 +31,11 @@ view.addEventListener("click", event => {
 });
 jelly.onState(state => {
   const focus = document.activeElement?.dataset;
-  view.innerHTML = render(state);
+  const progress = state.learners?.["by:" + jelly.person.by];
+  view.innerHTML = render({...state, ...progress});
+  const profile = document.createElement("small");
+  profile.textContent = jelly.person.name ? "Progress · " + jelly.person.name : "Guests share progress. Choose a profile for personal progress.";
+  view.append(profile);
   if (focus?.verb) view.querySelector('button[data-verb="'+focus.verb+'"][data-index="'+focus.index+'"]')?.focus({preventScroll:true});
 });
 </script>

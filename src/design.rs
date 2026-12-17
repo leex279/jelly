@@ -16,7 +16,7 @@ pub const PRESETS: &[(&str, &str)] = &[
     ("atelier", include_str!("../assets/designs/atelier.md")),
     ("terminal", include_str!("../assets/designs/terminal.md")),
     ("glacier", include_str!("../assets/designs/glacier.md")),
-    ("press", include_str!("../assets/designs/press.md")),
+    ("home", include_str!("../assets/designs/home.md")),
 ];
 
 pub fn preset(name: &str) -> Option<&'static str> {

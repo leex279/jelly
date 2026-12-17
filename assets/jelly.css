@@ -89,16 +89,16 @@ html.jy.jy-guide {
   color:var(--ink); font:16px/1.5 var(--font-body,system-ui);
 }
 .jy-guide body { margin:0; color:inherit; font:inherit; background:transparent }
-.jy-guide main { padding:clamp(16px,4vw,48px); max-width:1100px; margin:auto; overflow-wrap:anywhere }
+.jy-guide main { padding:clamp(14px,2.6vw,28px); max-width:1100px; margin:auto; overflow-wrap:anywhere }
 .jy-guide main * { box-sizing:border-box; min-width:0 }
 .jy-guide main :is(h1,h2,h3,p) { margin:0; text-wrap:pretty }
-.jy-guide main h1 { font:800 clamp(30px,5vw,56px)/1.07 var(--display); letter-spacing:-.043em; margin:14px 0 24px; text-wrap:balance }
-.jy-guide main h2 { font:700 clamp(21px,3vw,34px)/1.18 var(--display); letter-spacing:-.025em }
+.jy-guide main h1 { font:800 clamp(22px,3vw,28px)/1.07 var(--display); letter-spacing:-.043em; margin:8px 0 16px; text-wrap:balance }
+.jy-guide main h2 { font:700 clamp(18px,2.4vw,23px)/1.18 var(--display); letter-spacing:-.025em }
 .jy-guide main :is(small,header) { font:600 12px/1.4 var(--mono); letter-spacing:.045em; color:var(--quiet) }
 .jy-guide main header { display:flex; align-items:center; gap:12px; text-transform:uppercase; color:var(--key) }
 .jy-guide main header:before { content:""; width:38px; height:6px; background:linear-gradient(90deg,var(--key),var(--alt)); border-radius:var(--round) }
 .jy-guide main header span { margin-left:auto; color:var(--quiet) }
-.jy-guide main .panel { padding:clamp(14px,2.4vw,30px); border:1px solid var(--rule); border-radius:var(--round); background:var(--panel) }
+.jy-guide main .panel { padding:clamp(14px,2vw,20px); border:1px solid var(--rule); border-radius:var(--round); background:var(--panel) }
 .jy-guide main .stack { display:grid; gap:16px; align-content:start; grid-template-columns:minmax(0,1fr) }
 .jy-guide main .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
 .jy-guide main .split { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px }

@@ -1,28 +1,41 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" class="jy">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Videoschnitt · Feedback</title>
+<link rel="stylesheet" href="assets/design.css">
 <style>
 *{box-sizing:border-box}
-:root{color-scheme:dark;font:15px/1.5 system-ui,sans-serif;color:#f0f3f7;background:#10141c;--line:#313b48;--accent:#94efd0;--muted:#acb8ca}
-body{margin:0}main{max-width:1550px;margin:auto;padding:20px 3% 110px}
+:root{
+  font:15px/1.5 var(--font-body,system-ui,sans-serif);
+  color:var(--color-text,var(--jy-ink)); background:var(--color-background,var(--jy-page));
+  --line:color-mix(in srgb,currentColor 18%,transparent);
+  --accent:var(--color-primary,var(--jy-brand-text));
+  --muted:var(--color-muted,var(--jy-muted));
+  --card:var(--color-surface,var(--jy-card));
+  --on:var(--color-on-primary,var(--jy-page));
+}
+#jump {margin:8px 0;max-width:100%;overflow-wrap:anywhere;text-align:left;color:var(--accent)}
+#notes .resolved {color:var(--muted)}
+#notes .action {margin-bottom:10px;font-size:13px;padding:6px 10px}
+#versions {max-width:100%}
+html.jy body{margin:0;background:transparent;color:inherit;font:inherit}main{max-width:1550px;margin:auto;padding:20px 3% 110px}
 header,.row,.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 header,.row{justify-content:space-between}
 header{margin-bottom:20px}
-h1,h2,p{margin:0}h1{font-size:clamp(23px,3vw,34px);line-height:1.2;letter-spacing:-.04em;margin:6px 0;overflow-wrap:anywhere}
+h1,h2,p{margin:0}h1{font-size:clamp(21px,3vw,28px);line-height:1.2;letter-spacing:-.04em;margin:6px 0;overflow-wrap:anywhere}
 h2{font-size:18px}small,.hint{color:var(--muted);font-size:13px}
 .brand{text-transform:uppercase;letter-spacing:.14em;font-size:12px;font-weight:750;color:var(--accent)}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(310px,29%);gap:22px;align-items:start}
 video{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#050609;border-radius:14px;max-height:68vh}
-button,select,textarea,a{font:inherit;font-weight:550;color:inherit;background:#212936;border:1px solid #394658;padding:10px 13px;border-radius:10px;cursor:pointer;text-decoration:none}
+button,select,textarea,a{font:inherit;font-weight:550;color:inherit;background:var(--card);border:1px solid var(--line);padding:10px 13px;border-radius:10px;cursor:pointer;text-decoration:none}
 button,select,a{font-size:14px}
 button:hover,a:hover,select:hover{border-color:var(--accent)}
 button:disabled{opacity:.5;cursor:default}
-.primary,[aria-pressed=true]{color:#102a23;background:var(--accent);border-color:transparent}
-textarea{display:block;width:100%;margin:12px 0;resize:vertical;cursor:text;background:#121822;font-weight:400}
+.primary,[aria-pressed=true]{color:var(--on);background:var(--accent);border-color:transparent}
+textarea{display:block;width:100%;margin:12px 0;resize:vertical;cursor:text;background:var(--card);font-weight:400}
 textarea::placeholder{color:var(--muted)}
-aside,form,#empty{border:1px solid var(--line);background:#191f29;border-radius:16px;padding:18px}
+aside,form,#empty{border:1px solid var(--line);background:var(--card);border-radius:16px;padding:18px}
 #empty{padding:42px 24px;text-align:center}
 #empty a{display:inline-block;margin-top:18px}
 #bar{padding:12px 0}
@@ -31,10 +44,10 @@ aside,form,#empty{border:1px solid var(--line);background:#191f29;border-radius:
 #markers button{position:absolute;top:-2px;transform:translateX(-50%);padding:0;width:10px;height:17px;border-radius:4px;background:var(--accent);border:1px solid #10242d}
 #markers .change{background:#ffad84}#markers .question{background:#a99df7}
 #status{display:inline-block;color:var(--accent);font-weight:650}
-#status.changes,.change strong{color:#ffb692}.question strong{color:#c3b4ff}.good strong{color:var(--accent)}
+.note strong{color:var(--accent)}
 #notes{max-height:49vh;overflow:auto;margin:15px 0;scrollbar-width:thin}
 .note{display:block;background:none;width:100%;text-align:left;border:none;border-top:1px solid var(--line);padding:14px 5px;overflow-wrap:anywhere;font-weight:400;border-radius:0}
-.note:hover{background:#222d3a}
+.note:hover{background:color-mix(in srgb,var(--accent) 10%,var(--card))}
 .note span{display:block;white-space:pre-wrap;margin:6px 0}
 time{font-variant-numeric:tabular-nums;color:var(--accent)}
 footer{border-top:1px solid var(--line);padding-top:16px;display:grid;gap:10px}
@@ -42,7 +55,7 @@ footer{border-top:1px solid var(--line);padding-top:16px;display:grid;gap:10px}
 #stamp{font-size:16px;font-weight:700}
 #kinds{margin-top:12px;gap:6px}
 #kinds button{flex:auto}
-#videoError{color:#ffb692}
+#videoError{color:var(--accent)}
 [hidden]{display:none!important}
 @media(max-width:890px){.layout{grid-template-columns:1fr}#notes{max-height:none}#bar{gap:6px}header{gap:8px}main{padding-top:14px}form,aside{padding:14px}button,select,a{font-size:14px;padding:10px}#bar .tools{gap:5px}}
 </style>
@@ -59,6 +72,7 @@ footer{border-top:1px solid var(--line);padding-top:16px;display:grid;gap:10px}
 <video id="video" playsinline controls preload="metadata"></video>
 <p id="videoError" role="alert" hidden>Video nicht verfügbar. Prüfe dein Heimnetz oder versuche eine MP4-Datei mit H.264.</p>
 <div id="markers" aria-label="Markierte Stellen"></div>
+<button id="jump" hidden></button>
 <div class="row" id="bar">
 <div class="tools"><button id="minus">−5 s</button><button id="plus">+5 s</button>
 <select id="speed" aria-label="Abspielgeschwindigkeit"><option>0.5×</option><option>0.75×</option><option selected>1×</option><option>1.25×</option><option>1.5×</option><option>2×</option></select></div>
@@ -146,6 +160,8 @@ function markers(){
     $('markers').append(pin)
   }
 }
+const openNotes = cut => cut.notes.filter(n=>n.kind!=='good'&&!n.resolution)
+  .sort((a,b)=>a.seconds-b.seconds)
 function draw(){
   const cuts=jelly.state.versions
   if(!current())src=cuts.at(-1)?.src||''
@@ -154,7 +170,7 @@ function draw(){
   document.querySelector('.layout').hidden=!v
   versions.hidden=!v
   if(!v){video.pause();return}
-  versions.replaceChildren(...cuts.map((c,i)=>new Option('Version '+(i+1)+(i===cuts.length-1?' · neueste':''),c.src,false,c.src===src)))
+  versions.replaceChildren(...cuts.map((c,i)=>new Option('Version '+(i+1)+' · '+openNotes(c).length+' offen'+(i===cuts.length-1?' · neueste':''),c.src,false,c.src===src)))
   if(video.getAttribute('src')!==src){
     $('videoError').hidden=true
     video.src=src
@@ -169,6 +185,16 @@ function draw(){
   $('status').textContent=verdicts[status]+(v.verdict?' · '+actor(v.verdict.by):'')
   for(const b of document.querySelectorAll('[data-status]'))b.setAttribute('aria-pressed',b.dataset.status===status)
   $('count').textContent=v.notes.length+' · V'+(cuts.indexOf(v)+1)
+  const open=openNotes(v)
+  const jump=$('jump')
+  jump.hidden=!open.length
+  jump.textContent=open.length+' offen · '+stamp(open[0]?.seconds||0)+' → '+(open[0]?.text||'').slice(0,72)
+  jump.onclick=()=>{
+    seek(open[0].seconds)
+    $('notes').querySelector('[data-open]')?.focus({preventScroll:true})
+    $('notes').querySelector('[data-open]')?.scrollIntoView({block:'nearest'})
+    video.scrollIntoView({block:'nearest'})
+  }
   $('notes').replaceChildren()
   if(!v.notes.length)$('notes').append(element('p','Noch keine Kommentare. Tippe beim Anschauen auf „Pause & Zeit merken“.'))
   for(const n of [...v.notes].sort((a,b)=>a.seconds-b.seconds)){
@@ -177,6 +203,17 @@ function draw(){
     b.append(element('time','▶ '+stamp(n.seconds)+'  '),element('strong',labels[n.kind]),element('span',n.text),element('small',actor(n.by)))
     b.onclick=()=>{seek(n.seconds);video.scrollIntoView({block:'nearest'})}
     $('notes').append(b)
+    if(n.kind==='good')continue
+    if(n.resolution){
+      b.classList.add('resolved')
+      b.append(element('small',' · Erledigt von '+actor(n.resolution.by)))
+    }else b.dataset.open=''
+    const action=element('button',n.resolution?'Wieder öffnen':'✓ Erledigt')
+    action.className='action'
+    action.setAttribute('aria-label',action.textContent+' · '+stamp(n.seconds))
+    const index=v.notes.indexOf(n)
+    action.onclick=()=>submit('resolve',{index,resolved:!n.resolution})
+    $('notes').append(action)
   }
   markers()
 }
