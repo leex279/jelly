@@ -1,0 +1,66 @@
+{
+  "title": "Where does the traffic go?",
+  "route": 0,
+  "hop": 1,
+  "nodes": [
+    [
+      "Laptop",
+      80,
+      72,
+      "Sends a request over Wi-Fi."
+    ],
+    [
+      "Access point",
+      240,
+      72,
+      "Bridges wireless clients onto the LAN."
+    ],
+    [
+      "Switch",
+      420,
+      72,
+      "Forwards frames within the local network."
+    ],
+    [
+      "Gateway",
+      420,
+      208,
+      "Routes packets out of the home network."
+    ],
+    [
+      "Internet",
+      548,
+      208,
+      "The remote service receives the request."
+    ],
+    [
+      "NAS",
+      548,
+      72,
+      "The storage server responds on the same LAN."
+    ]
+  ],
+  "routes": [
+    [
+      "Visit a website",
+      [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "Traffic leaves the LAN through the gateway."
+    ],
+    [
+      "Open a local file",
+      [
+        0,
+        1,
+        2,
+        5
+      ],
+      "A NAS on the same subnet is reachable without crossing the gateway."
+    ]
+  ]
+}

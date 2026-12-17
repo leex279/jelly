@@ -1,0 +1,23 @@
+{
+  "title": "Speak the language of APIs",
+  "cards": [
+    [
+      "What does HTTP 404 mean?",
+      "The server could not find the requested resource."
+    ],
+    [
+      "What does HTTP 201 mean?",
+      "The request succeeded and created a resource."
+    ],
+    [
+      "When would you use GET?",
+      "To retrieve a representation of a resource."
+    ]
+  ],
+  "queue": [
+    0,
+    1,
+    2
+  ],
+  "revealed": false
+}

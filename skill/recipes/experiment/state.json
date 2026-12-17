@@ -1,0 +1,24 @@
+{
+  "title": "Did the cache help?",
+  "unit": "ms",
+  "lower": true,
+  "focus": 1,
+  "samples": [
+    [
+      "First visit",
+      430,
+      455
+    ],
+    [
+      "Repeat visit",
+      390,
+      85
+    ],
+    [
+      "After refresh",
+      420,
+      182
+    ]
+  ],
+  "note": "Illustrative timings from three different scenarios. Repeat each test before drawing a conclusion."
+}

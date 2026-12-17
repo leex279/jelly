@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" class="jy jy-guide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network architecture</title>
+<link rel="stylesheet" href="assets/design.css">
+<style>
+.hops { display:none }
+@media(max-width:680px){
+  .jy-guide main svg, .route-summary { display:none }
+  .hops {display:grid; gap:5px; grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hops span {padding:8px; border:1px solid var(--rule); border-radius:var(--round)}
+  .hops [aria-current=step] {background:var(--key); color:var(--contrast)}
+}
+</style>
+</head>
+<body>
+<main><div id="view"></div><p role="alert"></p></main>
+<script>
+const esc = value => String(value ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const btn = (label, verb, index=0, selected=false, cls="") => `<button data-verb="${verb}" data-index="${index}" aria-pressed="${selected}" class="${cls}">${esc(label)}</button>`;
+
+const head = (s,meta) => `<header>Network architecture <span>${esc(meta)}</span></header><h1>${esc(s.title)}</h1>`;
+function render(s){
+ const [,path,why]=s.routes[s.route], active=path[s.hop],node=s.nodes[active];
+ const edges=new Set(s.routes.flatMap(([,r])=>r.slice(1).map((b,j)=>[r[j],b].join("-"))));
+ const lines=[...edges].map(edge=>{
+   const [a,b]=edge.split("-").map(Number),i=path.indexOf(a),on=i>=0&&path[i+1]===b;
+   return `<line x1="${+s.nodes[a][1]}" y1="${+s.nodes[a][2]}" x2="${+s.nodes[b][1]}" y2="${+s.nodes[b][2]}" stroke="${on?"var(--key)":"var(--rule)"}" stroke-width="4" ${on&&i>=s.hop?'stroke-dasharray="6 5"':""}/>`;
+ }).join("");
+ return head(s,`Hop ${s.hop+1} / ${path.length}`)+`<div class="stack"><div class="row">${s.routes.map(([name],i)=>btn(name,"route",i,s.route===i)).join("")}</div>
+ <div class="hops">${path.map((id,i)=>`<span aria-current="${i===s.hop?"step":"false"}">${i+1} · ${esc(s.nodes[id][0])}</span>`).join("")}</div>
+ <svg role="img" aria-label="${esc(path.map(i=>s.nodes[i][0]).join(" to "))}" viewBox="0 0 620 270">${lines}${s.nodes.map(([n,x,y],i)=>`<g transform="translate(${+x} ${+y})"><rect x="-58" y="-25" width="116" height="50" rx="12" fill="${i===active?"var(--key)":"var(--panel)"}" stroke="${path.includes(i)?"var(--key)":"var(--rule)"}"/><text text-anchor="middle" y="5" font-size="14" font-weight="700" fill="${i===active?"var(--contrast)":"var(--ink)"}">${esc(n)}</text></g>`).join("")}</svg>
+ <small class="route-summary">${esc(path.map(i=>s.nodes[i][0]).join(" → "))}</small>
+ <div class="panel stack"><div class="row"><h2>${esc(node[0])}</h2>${btn(s.hop===path.length-1?"Replay":"Next hop →","hop",0,false,"cta")}</div><p>${esc(node[3])}</p><small>${esc(why)}</small></div></div>`
+}
+const view = document.getElementById("view");
+view.addEventListener("click", event => {
+  const b = event.target.closest("button[data-verb]");
+  if (b) jelly.do(b.dataset.verb, {index:Number(b.dataset.index)}).catch(e => {
+    document.querySelector("[role=alert]").textContent = e.message;
+  });
+});
+jelly.onState(state => {
+  const focus = document.activeElement?.dataset;
+  const progress = state.learners?.["by:" + jelly.person.by];
+  view.innerHTML = render({...state, ...progress});
+  const profile = document.createElement("small");
+  profile.textContent = jelly.person.name ? "Progress · " + jelly.person.name : "Guests share progress. Choose a profile for personal progress.";
+  view.append(profile);
+  if (focus?.verb) view.querySelector('button[data-verb="'+focus.verb+'"][data-index="'+focus.index+'"]')?.focus({preventScroll:true});
+});
+</script>
+</body></html>

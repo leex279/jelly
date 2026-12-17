@@ -12,3 +12,5 @@ and use Send when finished. Approval belongs only to the selected cut.
 Read `jelly state youtube:demo` for the versions, notes and decisions.
 A reviewer can change their verdict. A new request for changes clears approval.
 Do not treat review approval as permission to publish.
+
+Use resolve with src, the original zero-based notes index and a resolved boolean. Resolving a change or question records who handled it without changing the verdict. The version picker shows remaining work per cut.

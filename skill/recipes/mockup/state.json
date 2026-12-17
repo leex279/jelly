@@ -1,0 +1,27 @@
+{
+  "title": "Which library is easier to scan?",
+  "product": "Studio / Learn",
+  "headline": "Continue learning",
+  "items": [
+    [
+      "01",
+      "Color theory",
+      "12 min"
+    ],
+    [
+      "02",
+      "Grid systems",
+      "8 min"
+    ],
+    [
+      "03",
+      "Writing for UI",
+      "16 min"
+    ]
+  ],
+  "action": "Open lesson",
+  "confirmation": "Lesson ready",
+  "layout": 0,
+  "phone": false,
+  "selected": null
+}

@@ -145,6 +145,71 @@ Run `jelly` from the person's repo. A jelly belongs to the project you make it
 in, its full name is `project:name`, and `hear`, `ls` and `waiting` show the
 project you run them from. `jelly --help` lists every command.
 
+## Template Studio
+
+Open **Template Studio** from the sidebar, or right-click a project and choose
+**Project settings**. The ⋯ button opens the same menu on touch screens.
+Choose a default template, pin other favorites and select a named design.
+Settings are shared by everyone using this project.
+
+- **Templates** create linked jellies with independent data. **Save from jelly**
+  copies the current state and assets as examples. Remove private data first.
+- **Recipes** copy a built-in starting point once. A recipe has no upgrade link.
+- **Designs** change colors and typography for jellies using project tokens.
+- **Manage** previews versions and upgrades individual copies. Existing copies
+  keep their data and their current version until you choose an upgrade.
+
+Use `jelly project --json` to see preferences. `jelly make NAME` uses the project's
+default when no source is given. An explicit source wins. Trusted catalogs
+are installed with the CLI and their saved templates appear in Studio.
+
+### Built-in library
+
+Studio includes ten designs. In **Designs**, choose a shared example under
+**Preview with** to compare palettes, type, corners and backgrounds on the
+same content. Select a card for a side-by-side preview before applying it.
+
+| Design | Good for | Sample recipe |
+|---|---|---|
+| Archon | Engineering workflows and service handoffs | `architecture` |
+| DIY Smart Code | Technical video planning | `storyboard` |
+| Confetti | Playful practice | `flashcards` |
+| Field Notes | Guided study | `lesson` |
+| Blueprint | Local and internet routing | `network` |
+| Boardroom | Weighted decisions | `matrix` |
+| Atelier | Comparing product screens | `mockup` |
+| Terminal | Before-and-after measurements | `experiment` |
+| Glacier | Milestones and task progress | `roadmap` |
+| Home | Shared household tasks | `checklist` |
+
+The **Everyday** category also includes `handbook` for bookmarked guides and
+`calculator` for comparing costs. Sliders preview locally until you save the
+pair of values for everyone. Checklist completion is shared. The handbook,
+network walkthrough, lessons and flashcards remember each named profile's
+place. Guests share progress. Profiles separate progress within the same
+state, so anyone with access can still see the data and undo changes.
+In `video-review`, jump to the earliest unresolved note on a cut or reopen a
+resolved one. Only the explicit verdict controls approval.
+
+These recipes use project design tokens. Existing jellies with their own
+styling keep it. A household design with the same name takes precedence.
+Removing the unused household override reveals the built-in design again.
+
+```sh
+jelly --project learning design --use blueprint
+jelly --project learning make home-lan --recipe network
+jelly recipes network
+```
+
+### Decisions in chat
+
+When a person decides in chat, the agent checks `jelly waiting NAME --json`
+and records their explicit choice with `jelly answer NAME ID --option OPTION`.
+Use `--text "their words"` for a written response or `--seen` for a seen ask.
+The CLI uses the selected household identity and refuses to replace an answer.
+The prompt hook reminds agents of open decisions. It does not interpret chat
+on its own. Update the CLI and Jelly skill on each agent computer.
+
 ## Household profiles
 
 On a trusted shared daemon, select a profile on each person's computer. The

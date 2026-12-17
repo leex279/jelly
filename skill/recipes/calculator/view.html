@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en" class="jy jy-guide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scenario calculator</title>
+<link rel="stylesheet" href="assets/design.css">
+<style>
+.jy-guide main {max-width:860px}
+input {display:block; width:100%; margin:8px 0; height:32px; accent-color:var(--key)}
+output {float:right; color:var(--key); font-weight:700}
+strong {font-size:clamp(28px,5vw,42px); letter-spacing:-.04em}
+#view {font-variant-numeric:tabular-nums}
+.jy-guide main .strip {height:16px}
+</style>
+</head>
+<body>
+<main>
+<div id="view"></div>
+<p role="alert"></p>
+</main>
+<script>
+const view = document.getElementById("view");
+const esc = value => String(value ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const report = error => document.querySelector("[role=alert]").textContent = error.message;
+let state, draft;
+function update() {
+  const values = draft || state.values;
+  const [quantity,rate] = values;
+  const money = n => new Intl.NumberFormat("en",{style:"currency",currency:state.currency}).format(n);
+  const price = rate * state.factor;
+  const delta = quantity - state.reference;
+  view.querySelectorAll("input").forEach((input,i) => {
+    input.value = values[i];
+    input.nextElementSibling.textContent = values[i]+" "+[state.quantity,state.rate][i].unit;
+  });
+  view.querySelector("strong").textContent = money(quantity * price);
+  view.querySelector("i").style.width = 100*quantity/state.quantity.max+"%";
+  view.querySelector("#difference").textContent = delta*price===0 ? "Same cost as the reference" :
+    money(Math.abs(delta)*price)+(delta>0?" more":" less")+" than "+state.reference+" "+state.quantity.unit;
+  view.querySelector("#saved").textContent = draft ? "Local preview" : "Shared values";
+}
+view.oninput = () => {
+  draft = Array.from(view.querySelectorAll("input"), input => input.valueAsNumber);
+  update();
+};
+view.onclick = async event => {
+  if (event.target.id==="reset") { draft=null; update() }
+  if (event.target.id!=="save" || !draft) return;
+  const submitted = draft;
+  try {
+    await jelly.do("save",{values:submitted});
+    if (submitted===draft) { draft=null; update() }
+  } catch(error) { report(error) }
+};
+jelly.onState(data => {
+  state = data;
+  view.innerHTML = `<header>Scenario calculator <span id="saved"></span></header>
+    <h1>${esc(state.title)}</h1>
+    <div class="stack"><div class="split">
+      <div class="stack">${[state.quantity,state.rate].map((field,i)=>`<div>
+        <label for="field${i}">${esc(field.label)}</label>
+        <input id="field${i}" type="range" min="0" max="${Number(field.max)}"><output for="field${i}"></output></div>`).join("")}</div>
+      <section class="panel stack" aria-live="polite">
+        <small>${esc(state.caption)}</small><strong></strong>
+        <div class="strip"><i></i></div><p id="difference"></p>
+      </section>
+    </div><div class="row"><button id="save" class="cta">Save for everyone</button>
+    <button id="reset">Restore shared values</button></div></div>`;
+  update();
+});
+</script>
+</body></html>

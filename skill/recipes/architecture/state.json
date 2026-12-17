@@ -1,0 +1,36 @@
+{
+  "title": "From upload to thumbnail",
+  "at": 1,
+  "stages": [
+    [
+      "Browser",
+      "Submit the original photo",
+      "Selected file",
+      "POST /photos"
+    ],
+    [
+      "API",
+      "Store the original and issue a job ID",
+      "Photo bytes",
+      "Resize job #42"
+    ],
+    [
+      "Queue",
+      "Hold the work until a worker is ready",
+      "Resize job #42",
+      "Claimed job"
+    ],
+    [
+      "Worker",
+      "Generate a smaller preview",
+      "Original + dimensions",
+      "320 px preview"
+    ],
+    [
+      "Storage",
+      "Serve the finished thumbnail",
+      "Preview bytes",
+      "Image URL"
+    ]
+  ]
+}

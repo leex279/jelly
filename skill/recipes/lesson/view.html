@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" class="jy jy-guide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guided lesson</title>
+<link rel="stylesheet" href="assets/design.css">
+
+</head>
+<body>
+<main><div id="view"></div><p role="alert"></p></main>
+<script>
+const esc = value => String(value ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const btn = (label, verb, index=0, selected=false, cls="") => `<button data-verb="${verb}" data-index="${index}" aria-pressed="${selected}" class="${cls}">${esc(label)}</button>`;
+const bar = percent => `<div class="strip"><i style="width:${Math.min(100,Math.max(0,Number(percent)||0))}%"></i></div>`;
+const head = (s,meta) => `<header>Guided lesson <span>${esc(meta)}</span></header><h1>${esc(s.title)}</h1>`;
+function render(s){
+  const step=s.steps[s.step],ok=step.answer===s.choice;
+  return head(s,`Step ${s.step+1} / ${s.steps.length}`)+`<div class="stack">${bar(100*(s.step+1)/s.steps.length)}
+    <div class="split panel"><div class="stack"><small>0${s.step+1} / CONCEPT</small><h2>${esc(step.label)}</h2><p>${esc(step.body)}</p>
+    <div class="row">${s.steps.map((_,i)=>`<span class="${i===s.step?'callout':'muted'}">${i+1}</span>`).join(" → ")}</div></div>
+    <div class="stack"><small>YOUR TURN</small><h2>What happens next?</h2>${step.choices.map((x,i)=>btn(x,"choose",i,s.choice===i)).join("")}
+    <div aria-live="polite">${s.choice==null?"":ok?`<p class="callout">${esc(step.reason)}</p><br>${btn(s.step===s.steps.length-1?"Start over":"Next step →","next",0,false,"cta")}`:"Try again. Read the clue on this step."}</div></div></div></div>`
+}
+const view = document.getElementById("view");
+view.addEventListener("click", event => {
+  const b = event.target.closest("button[data-verb]");
+  if (b) jelly.do(b.dataset.verb, {index:Number(b.dataset.index)}).catch(e => {
+    document.querySelector("[role=alert]").textContent = e.message;
+  });
+});
+jelly.onState(state => {
+  const focus = document.activeElement?.dataset;
+  const progress = state.learners?.["by:" + jelly.person.by];
+  view.innerHTML = render({...state, ...progress});
+  const profile = document.createElement("small");
+  profile.textContent = jelly.person.name ? "Progress · " + jelly.person.name : "Guests share progress. Choose a profile for personal progress.";
+  view.append(profile);
+  if (focus?.verb) view.querySelector('button[data-verb="'+focus.verb+'"][data-index="'+focus.index+'"]')?.focus({preventScroll:true});
+});
+</script>
+</body></html>

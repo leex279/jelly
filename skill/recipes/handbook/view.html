@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" class="jy jy-guide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference handbook</title>
+<link rel="stylesheet" href="assets/design.css">
+<style>
+.jy-guide main {max-width:920px}
+.layout {display:grid; grid-template-columns: minmax(150px,1fr) 3fr; gap:20px}
+article {font:18px/1.6 var(--font-body); max-width:62ch}
+summary {cursor:pointer; color:var(--key); font-weight:600}
+@media(max-width:620px){.layout{grid-template-columns:1fr}.layout nav.stack{display:flex;flex-wrap:wrap;gap:6px}}
+</style>
+</head>
+<body>
+<main>
+<div id="view"></div>
+<p role="alert"></p>
+</main>
+<script>
+const view = document.getElementById("view");
+const esc = value => String(value ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const report = error => document.querySelector("[role=alert]").textContent = error.message;
+let selected, state;
+function draw() {
+  const saved = state.bookmarks?.["by:" + jelly.person.by];
+  if (!state.topics[selected]) selected = state.topics[saved] ? saved : 0;
+  const topic = state.topics[selected];
+  const focus = document.activeElement.id;
+  view.innerHTML = `<header>Quick reference <span>${selected+1} / ${state.topics.length}</span></header>
+    <h1>${esc(state.title)}</h1>
+    <div class="layout"><nav class="stack">${state.topics.map((t,i) =>
+      `<button id="topic-${i}" data-index="${i}" aria-pressed="${selected===i}">${esc(t.label)}${i===saved?" ★":""}</button>`).join("")}</nav>
+    <article class="panel stack">
+      <h2>${esc(topic.question)}</h2><p>${esc(topic.body)}</p>
+      ${topic.details?`<details><summary>What to check next</summary>${esc(topic.details)}</details>`:""}
+      <div><button id="save" ${selected===saved?"disabled":""}>${selected===saved?"★ Saved for next time":"Resume here next time"}</button></div>
+    </article></div>`;
+  if (focus) view.querySelectorAll("button").forEach(b=>{ if(b.id===focus)b.focus({preventScroll:true}) });
+}
+view.onclick = event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.id==="save") jelly.do("bookmark",{index:selected}).catch(report);
+  else { selected = Number(button.dataset.index); draw() }
+};
+jelly.onState(data => { state = data; draw() });
+</script>
+</body></html>

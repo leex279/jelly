@@ -5,6 +5,15 @@ description: Show things to the person instead of writing walls of text. Use jel
 
 # jelly
 
+**Chat decisions count.** Before acting on an explicit choice in chat, including a
+short reply like “variant D”, check `jelly waiting NAME --json` for the relevant
+jelly. Match the exact open ask and option by meaning, not letter alone. Immediately
+run `jelly answer NAME ID --option OPTION` (optionally `--text "their reason"`),
+`--text "their words"` for a free reply, or `--seen` for an explicit acknowledgement
+of a seen ask. Verify with `jelly waiting NAME --json` before finishing. If already
+answered, leave it alone. Never infer consent from silence, a recommendation or
+an ambiguous reply. Never use unask to hide a decision. If recording fails, say so.
+
 For large files on a LAN host with the optional media companion, use
 `jelly-media upload FILE --jelly project:name --json` on an existing Jelly.
 Embed its returned relative URL. For a rendered video review use
@@ -384,6 +393,33 @@ a jelly another agent made.
 
 ## Recipes
 
+**Design for the return visit.** For everyday tools open on the work. Put the
+next unresolved item, current step or useful control beside a short title.
+Keep working titles around 20–28px, avoid promotional heroes and check the
+split view and phone layout. Stack or relabel diagrams before text gets tiny.
+Choose the layout from the task: media beside notes, a guided step, a compact
+overview, a readable document or controls paired with live results. Match the
+project design independently. Keep experiments local until saved. For personal
+progress use the verb's actor and show the current profile's place. Shared
+tasks and decisions should stay shared. Start new copies without old progress.
+
+Use the project-aware recipes when they fit. Read the guide with
+`jelly recipes NAME` and replace the example data with the person's topic.
+
+- For shared work use `checklist` with owners, due labels and stable IDs.
+- For lookup use `handbook`. For cost scenarios use `calculator` with stated units.
+- Use `video-review` for actual cuts. Resolve addressed notes separately from approval.
+- Teach in steps with `lesson` or practice recall with `flashcards`.
+- Follow a service request with `architecture` or compare packet paths with `network`.
+- Try two layouts with `mockup` or walk a branching journey with `wireflow`.
+- Compare weighted options with `matrix` or paired measurements with `experiment`.
+- Sequence video beats with `storyboard` or track milestones with `roadmap`.
+
+These examples follow the selected project design. Preview styles in Studio
+or inspect `jelly design --list`. For example, `archon` uses dark workflow
+panels, `diy-smart-code` uses the channel's ink grid and cyan accents, and
+`confetti` uses bright rounded study cards. Change a project's design only on request.
+
 Starting points for jellies that are easy to get wrong, built into `jelly`: a
 view, verbs, an example state and a guide. Read the guide, make the jelly with
 your own state, and change the view and verbs as the job needs.
@@ -416,6 +452,14 @@ jelly recipes plan --out /tmp/plan             # its files, to edit; then jelly 
   Join by name, vote, reveal, scores; you write later rounds from the answers.
 
 ## Templates
+
+Check `jelly project --json` for the project's `templates.default` and
+`templates.pinned` before creating a jelly. For a matching task, inspect
+`jelly template NAME` and use `jelly make NEW --state DATA.json` with the
+project default. Supply an explicit source when the person asks for another
+one or the default does not fit. Do not silently detach a linked copy by shaping
+it. Project settings are shared and only change on request.
+
 
 A recipe is a starting point you copy and change. A template is a jelly the
 person wants in several projects, the same layout each with that project's

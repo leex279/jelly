@@ -1,0 +1,21 @@
+{
+  "title": "What does a server cost?",
+  "caption": "Yearly energy only · 24 hours a day, 365 days a year",
+  "quantity": {
+    "label": "Average power",
+    "unit": "W",
+    "max": 150
+  },
+  "rate": {
+    "label": "Electricity",
+    "unit": "ct/kWh",
+    "max": 70
+  },
+  "factor": 0.0876,
+  "currency": "EUR",
+  "reference": 60,
+  "values": [
+    35,
+    32
+  ]
+}

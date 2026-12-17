@@ -1,0 +1,61 @@
+{
+  "title": "Which app should we build first?",
+  "criteria": [
+    "Learning",
+    "Speed",
+    "Usefulness"
+  ],
+  "options": [
+    [
+      "Network explorer",
+      [
+        10,
+        5,
+        8
+      ]
+    ],
+    [
+      "Study timer",
+      [
+        5,
+        10,
+        7
+      ]
+    ],
+    [
+      "Review inbox",
+      [
+        7,
+        6,
+        10
+      ]
+    ]
+  ],
+  "presets": [
+    [
+      "Learn most",
+      [
+        6,
+        1,
+        3
+      ]
+    ],
+    [
+      "Ship quickly",
+      [
+        1,
+        7,
+        2
+      ]
+    ],
+    [
+      "Daily value",
+      [
+        2,
+        1,
+        7
+      ]
+    ]
+  ],
+  "focus": 0
+}

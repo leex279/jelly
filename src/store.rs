@@ -1074,12 +1074,14 @@ impl Store {
             let has_design = |dir: &Path| dir.join("DESIGN.md").exists() || dir.join("design.json").exists();
             let moved = if !to_dir.exists() {
                 fs::create_dir_all(self.dir.join("projects")).and_then(|()| fs::rename(&from_dir, &to_dir))
-            } else if has_design(&from_dir) && !has_design(&to_dir) {
-                ["DESIGN.md", "design.json"].iter().filter(|f| from_dir.join(f).exists())
+            } else {
+                // A merge keeps the destination's template choices independently of its design.
+                let take_design = !has_design(&to_dir);
+                ["DESIGN.md", "design.json", "templates.json"].iter()
+                    .filter(|f| if **f == "templates.json" { !to_dir.join(f).exists() } else { take_design })
+                    .filter(|f| from_dir.join(f).exists())
                     .try_for_each(|f| fs::rename(from_dir.join(f), to_dir.join(f)))
                     .and_then(|()| fs::remove_dir_all(&from_dir))
-            } else {
-                fs::remove_dir_all(&from_dir)
             };
             if let Err(e) = moved {
                 return Err(BatchError { events, error: Error::Invalid(format!("the jellies moved, but the folder of {from} did not: {e}")) });
@@ -1179,7 +1181,12 @@ impl Store {
 
     /// A named design's DESIGN.md text.
     pub fn design(&self, name: &str) -> Result<String, Error> {
-        fs::read_to_string(self.design_file(name)?).map_err(|_| Error::NotFound(format!("design {name}; `jelly design --list` lists them")))
+        match fs::read_to_string(self.design_file(name)?) {
+            Ok(text) => Ok(text),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => crate::design::preset(name).map(String::from)
+                .ok_or_else(|| Error::NotFound(format!("design {name}; `jelly design --list` lists them"))),
+            Err(e) => Err(Error::Invalid(format!("could not read design {name}: {e}"))),
+        }
     }
 
     /// Saves a named design. Every project that uses it has the new text at once.
@@ -1193,6 +1200,9 @@ impl Store {
     pub fn remove_design(&self, name: &str) -> Result<(), Error> {
         let file = self.design_file(name)?;
         self.design(name)?;
+        if !file.exists() && crate::design::preset(name).is_some() {
+            return Err(Error::Invalid(format!("{name} is a built-in design")));
+        }
         let users = self.design_users(name);
         if !users.is_empty() {
             return Err(Error::Invalid(format!("design {name} is used by {}; `jelly --project P design --use \"\"` stops one using it", users.join(", "))));
@@ -1206,7 +1216,9 @@ impl Store {
             .filter_map(|f| f.file_name().to_str()?.strip_suffix(".md").map(String::from))
             .filter(|n| self.design_file(n).is_ok())
             .collect();
+        names.extend(crate::design::PRESETS.iter().map(|(name, _)| name.to_string()));
         names.sort();
+        names.dedup();
         names.into_iter().map(|n| { let users = self.design_users(&n); (n, users) }).collect()
     }
 
@@ -2174,7 +2186,7 @@ mod tests {
         assert_eq!((s.design_of("shop").unwrap(), s.design_of("portal").unwrap()), ("fs v1".into(), "fs v1".into()));
         s.save_design("firstspirit", "fs v2").unwrap();
         assert_eq!((s.design_of("shop").unwrap(), s.design_of("portal").unwrap()), ("fs v2".into(), "fs v2".into()), "replacing it changes both");
-        assert_eq!(s.designs(), [("firstspirit".to_string(), vec!["portal".to_string(), "shop".to_string()])]);
+        assert!(s.designs().contains(&("firstspirit".to_string(), vec!["portal".to_string(), "shop".to_string()])));
         assert!(s.remove_design("firstspirit").unwrap_err().to_string().contains("portal, shop"), "refused while used");
 
         // Its own design again: setting one detaches, and so does `use_design(None)`.
@@ -2183,7 +2195,7 @@ mod tests {
         s.use_design("shop", None).unwrap();
         assert_eq!(s.design_of("shop").unwrap(), "shop's own", "its own DESIGN.md was kept");
         s.remove_design("firstspirit").unwrap();
-        assert!(s.designs().is_empty());
+        assert_eq!(s.designs().len(), crate::design::PRESETS.len());
         assert!(s.use_design("shop", Some("firstspirit")).is_err(), "a design that is not there");
         assert!(s.save_design("../x", "x").is_err() && s.save_design("a:b", "x").is_err());
     }

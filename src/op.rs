@@ -51,6 +51,8 @@ pub enum Op {
     Ask { item: Box<Ask> },
     Unask { id: String },
     Answer {
+        #[serde(default)]
+        if_open: bool,
         id: String,
         #[serde(default)]
         option: Option<String>,
@@ -89,7 +91,12 @@ impl Change {
             Op::Shape { view, verbs, about } => store.shape(name, view, verbs, about, by),
             Op::Ask { item } => store.put_ask(name, *item, by),
             Op::Unask { id } => store.unask(name, &id, by),
-            Op::Answer { id, option, text } => store.answer(name, &id, option.as_deref(), &text, by),
+            Op::Answer { id, option, text, if_open } => {
+                if if_open && store.get(name)?.asks.iter().any(|a| a.id == id && a.answer.is_some()) {
+                    return Err(Error::Invalid(format!("{id} was already answered")));
+                }
+                store.answer(name, &id, option.as_deref(), &text, by)
+            }
             Op::Comment { anchor, text } => store.comment(name, anchor, &text, by),
             Op::Reply { id, text, resolve, edit } => store.reply(name, &id, &text, by, resolve, edit),
             Op::Unreply { id } => store.unreply(name, &id, by),

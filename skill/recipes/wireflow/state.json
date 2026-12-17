@@ -1,0 +1,54 @@
+{
+  "title": "Build a reading list",
+  "now": 0,
+  "history": [],
+  "screens": [
+    [
+      "What would you like to read?",
+      "Choose a path. You can always go back.",
+      [
+        [
+          "Explore technology",
+          1
+        ],
+        [
+          "Browse design",
+          2
+        ]
+      ]
+    ],
+    [
+      "Technology",
+      "How the internet works · 8 min",
+      [
+        [
+          "Save article",
+          3
+        ],
+        [
+          "Switch to design",
+          2
+        ]
+      ]
+    ],
+    [
+      "Design",
+      "The case for white space · 6 min",
+      [
+        [
+          "Save article",
+          3
+        ],
+        [
+          "Switch to technology",
+          1
+        ]
+      ]
+    ],
+    [
+      "Saved for later",
+      "Your reading list is ready.",
+      []
+    ]
+  ]
+}

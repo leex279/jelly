@@ -1,0 +1,23 @@
+{
+  "title": "Home network handbook",
+  "topics": [
+    {
+      "label": "One device offline",
+      "question": "Does a second device work?",
+      "body": "Connect another device to the same Wi-Fi and switch off mobile data. If it can open Jelly, start with the first device.",
+      "details": "Check which Wi-Fi it joined. A guest network may allow internet access while blocking local services."
+    },
+    {
+      "label": "Everything offline",
+      "question": "Can you reach a local service?",
+      "body": "Open Jelly on your home network. If it works but websites fail, local traffic is still getting through.",
+      "details": "Check the gateway’s internet status and the provider’s outage notice. If Jelly also fails, check a second local service before drawing conclusions."
+    },
+    {
+      "label": "Slow backups",
+      "question": "Where does the transfer slow down?",
+      "body": "Compare the same file transfer over Wi-Fi and a wired connection to the same storage device.",
+      "details": "If both are slow, check storage load and link speed. If only Wi-Fi is slow, repeat the test near the access point."
+    }
+  ]
+}

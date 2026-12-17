@@ -246,7 +246,8 @@
   .rail .pn { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
   .rail .ct { color:inherit; font-size:12px; font-variant-numeric:tabular-nums }
   .rail button#fold { color:var(--jy-rail-muted); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.1em; margin-top:14px; justify-content:space-between }
-  .rail #manage { margin:20px 0 0; font-size:13px }
+  .rail #manage { margin:20px 0 0 }
+  .rail :is(#manage, #studioOpen) { font-size:13px }
   .rail .pin { color:var(--ink) }
   .rail .hint, .rail .padd { color:var(--jy-rail-muted) }
   .listwrap { min-width:0; grid-template-columns:minmax(0,1fr); container-type:inline-size }
@@ -379,9 +380,65 @@
     @keyframes pulsing { to { opacity:.45 } }
   }
 
+  .studioProject { display:flex; align-items:center }
+  .rail .studioProject a { flex:1; padding-right:6px }
+  .rail .studioOptions { padding:8px 6px; color:var(--jy-rail-muted) }
+  .studioDialog { color:var(--ink); background:var(--card); padding:0; border:1px solid var(--line); border-radius:17px; width:min(1130px,96vw); max-width:96vw; max-height:94dvh; box-shadow:var(--shadow); overflow:auto; overscroll-behavior:contain }
+  .studioDialog::backdrop { background:color-mix(in srgb,var(--jy-rail) 46%,transparent); backdrop-filter:blur(3px) }
+  .studioDialog.narrow { width:min(570px,96vw) }
+  .studioDialog.context { position:fixed; margin:0; width:235px; padding:7px; border-radius:12px }
+  .studioDialog.context::backdrop { background:transparent; backdrop-filter:none }
+  .studioDialog :is(h2,h3,p) { margin:0; overflow-wrap:anywhere }
+  .studioDialog h2 { text-transform:none; color:var(--ink); font-weight:700; font-size:21px; letter-spacing:-.04em }
+  .studioDialog :is(p,small) { color:var(--muted); line-height:1.55 }
+  .studioDialog small { display:block; font-size:12px; font-weight:400 }
+  .studioDialog :is(button,input,select) { font:inherit; border:1px solid var(--line); border-radius:9px; background:var(--card); color:var(--ink); padding:9px 12px; max-width:100%; min-width:0 }
+  .studioDialog button { cursor:pointer; font-weight:600; overflow-wrap:anywhere; transition:background .15s,border-color .15s }
+  .studioDialog button:hover { border-color:var(--accent); background:var(--brand-soft); color:var(--brand-soft-ink) }
+  .studioDialog button:disabled { opacity:.5; cursor:default }
+  .studioDialog .primary { color:var(--chip-on-ink); background:var(--chip-on); border-color:var(--chip-on) }
+  .studioDialog .selected { color:var(--brand-soft-ink); background:var(--brand-soft); border-color:var(--brand) }
+  .studioDialog .flow { display:flex; align-items:center; flex-wrap:wrap; gap:9px }
+  .studioDialog .stretch { flex:1; min-width:120px; overflow-wrap:anywhere }
+  .studioDialog .topline { position:sticky; top:0; z-index:2; padding:15px 20px; border-bottom:1px solid var(--line); background:var(--card) }
+  .studioDialog .inside { padding:18px 20px; display:grid; grid-template-columns:minmax(0,1fr); gap:15px }
+  .studioDialog .summary { border:1px solid var(--line); border-radius:14px; padding:14px; background:linear-gradient(115deg,var(--brand-soft),var(--page)); display:grid; gap:10px }
+  .studioDialog .summary strong { font-size:16px }
+  .studioDialog .tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:6px }
+  .studioDialog .tabs button { text-align:left }
+  .studioDialog .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,max(245px,30%)),1fr)); gap:14px }
+  .studioDialog .card { display:flex; flex-direction:column; text-align:left; overflow:hidden; padding:0; border-radius:13px }
+  .studioDialog .caption { padding:12px; width:100%; display:grid; gap:6px }
+  .studioDialog .caption small { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden }
+  .studioDialog .sample { display:block; width:100%; overflow:hidden; container-type:inline-size; background:var(--page); aspect-ratio:16/10; border-bottom:1px solid var(--line) }
+  .studioDialog .sample iframe { width:1000px; height:625px; border:0; transform-origin:top left; transform:scale(calc(100cqw / 1000px)); pointer-events:none }
+  .studioDialog .preview { margin:auto; width:100%; max-width:100%; height:clamp(230px,46dvh,580px); border:1px solid var(--line); border-radius:10px }
+  .studioDialog .phone { width:390px; height:58dvh }
+  .studioDialog .pill { font-size:11px; border-radius:6px; padding:3px 6px; background:var(--sun-soft); color:var(--sun-ink); font-weight:600 }
+  .studioDialog .stack { display:grid; gap:8px; align-content:start; min-width:0 }
+  .studioDialog .stack button { text-align:left }
+  .studioDialog .split { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:18px }
+  .studioDialog .entry { padding:10px; border-bottom:1px solid var(--line) }
+  .studioDialog .palette { width:30% }
+  .studioDialog .palette .swatches { min-height:28px; border-radius:6px; overflow:hidden }
+  .studioDialog .swatches { display:flex; min-height:70px; width:100%; background:var(--page) }
+  .studioDialog .swatches span { flex:1 }
+  .studioDialog [role=alert]:not(:empty) { padding:12px 18px; background:var(--sun-soft); color:var(--sun-ink); position:sticky; bottom:0; overflow-wrap:anywhere }
+  .studioDialog label { display:grid; gap:5px; font-weight:600 }
+  .studioDialog label.flow { display:flex }
+  .studioDialog label :is(input,select) { width:100%; font-weight:400 }
+  @media(max-width:700px) {
+    .studioDialog .tabs { grid-template-columns:1fr 1fr }
+    .studioDialog .split { grid-template-columns:minmax(0,1fr) }
+    .studioDialog .inside,.studioDialog .topline { padding:12px }
+    .studioDialog :is(button,select) { padding:8px }
+    .studioDialog .topline select { max-width:40vw }
+    .studioDialog h2 { font-size:17px }
+  }
 </style>
 </head>
 <body>
+<script src="/studio.js"></script>
 <dialog id="house" aria-label="Household"></dialog>
 <div class="app" id="app">
   <div class="top">
@@ -598,6 +655,7 @@
   }
   const glyphs = {
     home: "M3 10l9-7 9 7v11h-7v-7h-4v7H3Z",
+    studio: "M3 3h7v10H3zM14 3h7v6h-7zM3 17h7v4H3zM14 13h7v8h-7z",
     keep: "M6 4h12v17l-6-5-6 5Z",
     copy: "M9 9h11v12H9zM5 15H3V3h11v2",
     upload: "M12 16V3m-6 6 6-6 6 6M4 15v6h16v-6",
@@ -726,9 +784,10 @@
     }).join("");
     const rail = `${nav}<button id="fold" aria-expanded="${!ui.fold}">Projects ${icon(ui.fold ? "down" : "up")}</button>` +
       (ui.fold ? "" : (PROJECT ? link("/", "All projects", jellies, false) : "") +
-        names.map(p => link(`/p/${enc(p)}`, p, jellies.filter(j => j.project === p), p === PROJECT)).join("") +
+        names.map(p => `<div class="studioProject" data-project="${esc(p)}">${link(`/p/${enc(p)}`, p, jellies.filter(j => j.project === p), p === PROJECT)}<button aria-label="Options for ${esc(p)}" aria-haspopup="dialog" class="studioOptions">⋯</button></div>`).join("") +
         (ui.edit ? `<input class="pin" id="newproject" value="${esc(ui.edit.value)}" placeholder="Name, then Enter" aria-label="Name of the new project" autocomplete="off"><div class="hint">a-z, 0-9, - and _</div>` : `<button class="padd" id="addproject">+ New project</button>`)) +
-      `<button id="manage">${icon("mine")}${members.length ? "Manage household" : "Set up household"}</button>`;
+      `<button id="manage">${icon("mine")}${members.length ? "Manage household" : "Set up household"}</button>` +
+      `<button id="studioOpen">${icon("studio")}<span class="pn">Template Studio</span></button>`;
     const ownerOptions = ["", ...members, "household", "unassigned"].map(n => `<option value="${esc(n)}"${n === ownerFilter ? " selected" : ""}>${!n ? "All owners" : esc(ownerName(n === "unassigned" ? null : n))}</option>`).join("");
     if (ownerOptions !== drawn.owners) {
       drawn.owners = ownerOptions;
@@ -1441,6 +1500,7 @@
   // The page's shortcuts, for keys typed on the page and keys a jelly passes up.
   // Returns true when the key did something. Letters ignore Caps Lock.
   function shortcut(key) {
+    if (document.querySelector(".studioDialog[open]")) return false;
     if (key.length === 1) key = key.toLowerCase();
     if (key === "Escape" && ask) return closeAsk(), true;
     if (menuFor) {
@@ -1474,6 +1534,8 @@
 
   function jiggle(el, cls = "jig") { el.classList.remove(cls); void el.getBoundingClientRect(); el.classList.add(cls); }
   let lastWaiting = null;
+  installStudio({ esc, enc, project: PROJECT, drawer, refresh, go,
+    current: () => ({ projects, jellies, members, me: me() }) });
   async function refresh() {
     const json = (url) => fetch(url).then((r) => r.json());
     let household;

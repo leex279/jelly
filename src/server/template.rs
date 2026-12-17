@@ -10,7 +10,7 @@ use base64::Engine as _;
 use std::collections::BTreeMap;
 
 /// One save at a time, so two saves never take the same version number.
-static SAVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub(super) static SAVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn home(app: &App) -> std::path::PathBuf {
     app.store.lock().expect("store lock").home().to_path_buf()
@@ -114,6 +114,13 @@ pub(super) async fn remove(State(app): State<Shared>, Path(name): Path<String>) 
     if !made.is_empty() {
         let names: Vec<&str> = made.iter().map(|(j, _)| j.as_str()).collect();
         return Err(Error::Invalid(format!("{} still made from template {name}: {}. Remove them, or unlink one by shaping it", if names.len() == 1 { "a jelly is" } else { "jellies are" }, names.join(", "))).into());
+    }
+    let store = app.store.lock().expect("store lock");
+    for project in store.projects().keys() {
+        let prefs = studio::load(&store, project)?;
+        if prefs.default.as_ref() == Some(&name) || prefs.pinned.contains(&name) {
+            return Err(Error::Invalid(format!("unpin or clear {name} in project {project} first")).into());
+        }
     }
     tpl::remove(&home, &name)?;
     Ok(Json(json!({"name": name, "removed": true})))

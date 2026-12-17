@@ -179,6 +179,7 @@
         { "change": { "op": "answer", "id": "a1", "option": "a", "text": " because ", "by": "person:ana" },
           "event": { "kind": "answer", "by": "person:ana", "args": { "id": "a1", "seen": false, "title": "Which?", "option": "a", "text": "because", "group": null }, "version": 1, "view_rev": 1 },
           "jelly": { "unsent": 1 } },
+        { "change": { "op": "answer", "id": "a1", "option": "b", "if_open": true, "by": "person:bo" }, "refused": "a1 was already answered" },
         { "change": { "op": "ask", "by": "agent", "item": { "id": "", "seen": true, "title": "Seen the footer?", "context": "", "anchor": { "selector": "#f" }, "options": [], "recommend": null, "why": "", "group": "g", "by": "agent", "at_ms": 0, "answer": null } },
           "event": { "kind": "ask", "by": "agent", "args": { "id": "a2", "seen": true, "title": "Seen the footer?", "context": "", "anchor": { "selector": "#f" }, "options": [], "recommend": null, "why": "", "group": "g", "by": "agent", "at_ms": 0, "answer": null }, "version": 1, "view_rev": 1 } },
         { "change": { "op": "answer", "id": "a2", "by": "person:bo" },

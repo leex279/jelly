@@ -31,6 +31,7 @@ mod household;
 mod look;
 pub(crate) use look::capture;
 mod share;
+mod studio;
 mod template;
 mod update;
 mod wake;
@@ -366,6 +367,12 @@ fn router(app: Shared) -> Router {
         .route("/api/projects/{project}/design/uses", axum::routing::put(use_design))
         .route("/api/designs", get(designs))
         .route("/api/designs/{name}", get(get_named_design).put(put_named_design).delete(remove_named_design))
+        .route("/studio.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript")], include_str!("../assets/studio.js")) }))
+        .route("/api/projects/{project}/templates", get(studio::settings).put(studio::update))
+        .route("/api/recipes", get(studio::recipes))
+        .route("/api/recipes/{name}", post(studio::make_recipe))
+        .route("/api/preview/{kind}/{name}", get(studio::preview))
+        .route("/api/designs/{name}/css", get(studio::css))
         .route("/api/templates", get(template::list))
         .route("/api/templates/{name}", get(template::show).put(template::save).delete(template::remove).layer(DefaultBodyLimit::max(64 * 1024 * 1024)))
         .route("/api/templates/{name}/upgrade", post(template::upgrade))
@@ -418,7 +425,7 @@ async fn local_only(State(home): State<std::path::PathBuf>, req: axum::extract::
     let member = req.headers().get("x-jelly-member").and_then(|v| v.to_str().ok())
         .and_then(|s| url::form_urlencoded::parse(s.as_bytes()).next().map(|(name,_)| name.into_owned())).unwrap_or_default();
     let mut resp = crate::store::MEMBER.scope(member, next.run(req)).await;
-    resp.headers_mut().insert(header::CONTENT_SECURITY_POLICY, axum::http::HeaderValue::from_static("frame-ancestors 'self'"));
+    resp.headers_mut().append(header::CONTENT_SECURITY_POLICY, axum::http::HeaderValue::from_static("frame-ancestors 'self'"));
     resp
 }
 
@@ -697,7 +704,15 @@ async fn move_jelly(State(app): State<Shared>, Path(name): Path<String>, Json(r)
 /// Every project with the number of jellies in it, empty ones too.
 async fn projects(State(app): State<Shared>) -> Json<Value> {
     let store = app.store.lock().expect("store lock");
-    Json(json!(store.projects().into_iter().map(|(name, jellies)| json!({"name": name, "jellies": jellies})).collect::<Vec<_>>()))
+    Json(json!(store.projects().into_iter().map(|(name, jellies)| {
+        let mut row = json!({"name": name, "jellies": jellies});
+        if let Ok(prefs) = studio::load(&store, &name) {
+            if prefs.default.is_some() || !prefs.pinned.is_empty() {
+                row["templates"] = json!(prefs);
+            }
+        }
+        row
+    }).collect::<Vec<_>>()))
 }
 
 #[derive(Deserialize)]
@@ -1094,8 +1109,16 @@ async fn use_design(State(app): State<Shared>, Path(project): Path<String>, Json
 
 /// Every named design and the projects that use it.
 async fn designs(State(app): State<Shared>) -> Json<Value> {
-    Json(json!(app.store.lock().expect("store lock").designs().into_iter()
-        .map(|(name, projects)| json!({"name": name, "projects": projects})).collect::<Vec<_>>()))
+    let store = app.store.lock().expect("store lock");
+    Json(json!(store.designs().into_iter().map(|(name, projects)| {
+        let mut row = json!({"name": name, "projects": projects});
+        if let Some(md) = crate::design::preset(&name).filter(|md| store.design(&name).as_deref().ok() == Some(*md)) {
+            for (field, prefix) in [("title","name: "), ("about","description: "), ("example","example: ")] {
+                row[field] = json!(md.lines().find_map(|line| line.strip_prefix(prefix)));
+            }
+        }
+        row
+    }).collect::<Vec<_>>()))
 }
 
 async fn get_named_design(State(app): State<Shared>, Path(name): Path<String>) -> Result<Response, ApiError> {
