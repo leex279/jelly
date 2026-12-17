@@ -24,6 +24,10 @@ jobs:
       - run: rustup toolchain install
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - name: Exercise extension socket activation on the disposable runner
+        env:
+          JELLY_SYSTEMD_TEST: ${{ runner.environment }}
+        run: cargo test --locked --test extensions hosted_systemd_worker -- --ignored --exact
 
   relay:
     runs-on: ubuntu-latest

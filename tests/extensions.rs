@@ -237,3 +237,82 @@ fn catalog_extension_install_requires_consent_and_copies_a_pinned_package() {
             .success()
     );
 }
+
+// Explicitly selected by CI on a disposable Ubuntu VM. Never install a
+// system service just because a developer ran the ordinary test suite.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires an ephemeral GitHub-hosted systemd runner with sudo"]
+fn hosted_systemd_worker() {
+    assert_eq!(
+        std::env::var("JELLY_SYSTEMD_TEST").as_deref(),
+        Ok("github-hosted")
+    );
+    let daemon = Daemon::start();
+    let cli = |args: &[&str]| {
+        let mut c = daemon.jelly();
+        c.env("JELLY_HOME", daemon.home())
+            .args(["--project", "testing"])
+            .args(args);
+        c
+    };
+    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/hello-jelly");
+    ok(&mut cli(&[
+        "extension",
+        "install",
+        package.to_str().unwrap(),
+        "--yes",
+    ]));
+    ok(&mut cli(&["make", "one", "--recipe", "demo"]));
+    let service = |action: &str| cli(&["extension", "service", action, "hello-jelly"]);
+    let installed = ok(&mut service("install"));
+    let unit = installed.split_whitespace().last().unwrap();
+    let test = std::panic::catch_unwind(|| {
+        let info = ok(&mut cli(&["extension", "doctor"]));
+        let status: Value = serde_json::from_str(&info).unwrap();
+        assert_eq!(status[0]["health"]["ok"], true, "{info}");
+        let mut inspect = Command::new("systemctl");
+        inspect.args(["show", unit, "--property=DynamicUser", "--value"]);
+        assert_eq!(ok(&mut inspect).trim(), "yes");
+        let run = ok(&mut cli(&[
+            "extension",
+            "run",
+            "hello-jelly",
+            "example-job",
+            "--jelly",
+            "testing:one",
+        ]));
+        let job: Value = serde_json::from_str(&run).unwrap();
+        let result = ok(&mut cli(&[
+            "extension",
+            "jobs",
+            "hello-jelly",
+            job["id"].as_str().unwrap(),
+            "--wait",
+        ]));
+        let saved: Value = serde_json::from_str(&result).unwrap();
+        assert_eq!(saved["status"], "succeeded", "{result}");
+        assert_eq!(saved["result"]["jelly"], "testing:one");
+        assert_eq!(saved["result"]["message"], "Hello Jelly");
+        ok(&mut cli(&["extension", "disable", "hello-jelly"]));
+        assert!(!cli(&[
+            "extension",
+            "run",
+            "hello-jelly",
+            "example-job",
+            "--jelly",
+            "testing:one"
+        ])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    });
+    if test.is_err() {
+        eprintln!("{}", ok(&mut service("logs")));
+    }
+    ok(&mut service("remove"));
+    if let Err(failure) = test {
+        std::panic::resume_unwind(failure)
+    }
+}
