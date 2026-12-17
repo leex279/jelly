@@ -11,6 +11,8 @@
     "description": {"type": "string"},
     "version": {"type": "string", "maxLength": 128, "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$"},
     "extensionApi": {"const": 1},
+    "category": {"$ref":"#/$defs/text"},
+    "requires": {"type":"array","items":{"const":"media"},"uniqueItems":true},
     "permissions": {"type": "array", "items": {"$ref": "#/$defs/text"}},
     "contributes": {
       "type": "object",

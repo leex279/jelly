@@ -204,7 +204,15 @@ fn catalog_extension_install_requires_consent_and_copies_a_pinned_package() {
         c
     };
     let root = catalog.path().to_str().unwrap();
-    ok(&mut command(&["catalog", "--check", root]));
+    let path = source.join("jelly-item.json");
+    let mut m: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    m["category"] = json!("Examples");
+    m["requires"] = json!(["media"]);
+    std::fs::write(&path, m.to_string()).unwrap();
+    let check = command(&["catalog", "--check", root]).output().unwrap();
+    assert!(check.status.success());
+    assert!(!String::from_utf8_lossy(&check.stderr).contains("unknown key"));
+    assert!(!String::from_utf8_lossy(&check.stdout).contains("unknown key"));
     ok(&mut command(&["catalog", "--add", root]));
     assert!(!command(&["catalog", "--install", "extension:hello-jelly"])
         .output()
@@ -217,6 +225,8 @@ fn catalog_extension_install_requires_consent_and_copies_a_pinned_package() {
         "extension:hello-jelly",
         "--yes",
     ]));
+    let report: Value = serde_json::from_str(&ok(&mut command(&["extension", "doctor"]))).unwrap();
+    assert_eq!(report[0]["media"]["ok"], false);
     let listing = ok(&mut command(&["catalog"]));
     assert!(listing.contains("installed (1.0.0, enabled)"), "{listing}");
     let url = format!(

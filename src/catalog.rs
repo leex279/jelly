@@ -811,7 +811,7 @@ pub fn check(dir: &Path, kinds: &[Kind]) -> (Vec<String>, Vec<String>) {
             Ok(item) => {
                 let mut extra = item.manifest.extra.clone();
                 if item.manifest.kind == "extension" {
-                    for key in ["title", "version", "extensionApi", "permissions", "contributes", "service"] { extra.remove(key); }
+                    for key in ["title", "version", "extensionApi", "permissions", "contributes", "service", "category", "requires"] { extra.remove(key); }
                 }
                 warnings.extend(unknown_keys(&extra, &item.manifest.compatibility).into_iter().map(|k| format!("{at}: unknown key {k} is ignored")));
                 if let Err(why) = inspect(&item, kinds) { errors.push(format!("{at}: {why}")); }

@@ -78,6 +78,13 @@ The host checks declared permissions. Use `jellies.read`, `jellies.invoke`,
 only for operations the package needs. UI permissions describe host bridge
 capabilities. Workers use systemd DynamicUser isolation. The SDK has [TypeScript declarations](../assets/extension-sdk.d.ts). Use the ready promise before reading context. The injected bridge scopes panel calls to their jelly and project calls to their project. A sidebar page can read across the household if granted access.
 
+Set the optional `category` field to group extension recipes in Studio.
+Declare `"requires": ["media"]` to show the companion status in the
+extension details and `jelly extension doctor`. The probe checks the
+selected Jelly origin at `/files/status`. Use the LAN URL for this check
+when nginx fronts the companion and daemon on separate loopback ports.
+Other capabilities stay usable while media uploads are unavailable.
+
 A package with both `media.upload` and `jellies.invoke` can set
 `contributes.attachment` to an object such as
 `{"kind":"lecture","verb":"attach","extensions":["mp4","webm"]}`.

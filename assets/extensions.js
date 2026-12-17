@@ -277,9 +277,13 @@ function installExtensions({esc, enc, current, go, drawer, say, render, refreshP
     dialog.innerHTML='<div class="flow topline"><h2 class="stretch">'+esc(e.title)+'</h2><button data-back>Back</button><button data-close>Close ×</button></div><div class="inside"><div id="extensionDetail">Loading details…</div><p role="alert"></p></div>';
     const box = dialog.querySelector("#extensionDetail");
     const health = e.service && await request(base(e)+"/health").catch(e=>({error:e.message}));
+    const needsMedia = e.requires?.includes("media");
+    const media = needsMedia && await request("/files/status").catch(()=>null);
+    const mediaOk = media?.service==="jelly-media";
     const targets = current().jellies.filter(j=>!j.archived && j.name!=="page");
     const jobs = (e.service?.jobs || []).filter(()=>e.permissions.includes("jobs.run"));
     box.innerHTML=(health?'<div class="summary"><div class="flow"><strong class="stretch">Background service</strong><span class="extStatus" data-active="'+!!health.ok+'">'+(health.ok?"Healthy":"Unavailable")+'</span></div>'+(health.ok?"":'<p>'+esc(health.error || "Check the service on the Jelly host.")+'</p>')+'</div>':"")+
+      (needsMedia?'<div class="summary"><div class="flow"><strong class="stretch">Media uploads</strong><span class="extStatus" data-active="'+mediaOk+'">'+(mediaOk?"Connected":"Unavailable")+'</span></div>'+(mediaOk?"":'<p>Check the media companion and /files/ route on this server.</p>')+'</div>':"")+
       (jobs.length?'<h3>Run a job</h3><div class="flow"><select class="stretch" aria-label="Target jelly" data-target>'+targets.map(j=>'<option>'+esc(j.name)+'</option>').join("")+'</select>'+
         jobs.map(job=>'<button class="primary" data-run="'+esc(job.id)+'" '+(targets.length && health?.ok?"":"disabled")+'>'+esc(job.title)+'</button>').join("")+
         '</div><div class="flow"><h3 class="stretch">Recent jobs</h3><button data-history>Refresh history</button></div><div data-runs></div>':"")+

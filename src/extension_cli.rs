@@ -122,7 +122,25 @@ pub fn run(action: Action, url: &str, by: &str) -> Result<(), CommandError> {
         }
         Doctor => {
             let mut list = get(&api)?;
+            let media = std::cell::OnceCell::new();
             for item in list.as_array_mut().into_iter().flatten() {
+                if item["enabled"] == true
+                    && item["requires"]
+                        .as_array()
+                        .is_some_and(|r| r.iter().any(|v| v == "media"))
+                {
+                    item["media"] = media
+                        .get_or_init(|| {
+                            let reachable = ureq::get(&format!("{url}/files/status"))
+                                .timeout(std::time::Duration::from_secs(5))
+                                .call()
+                                .ok()
+                                .and_then(|r| r.into_json::<Value>().ok())
+                                .is_some_and(|v| v["service"] == "jelly-media");
+                            json!({"ok":reachable,"endpoint":format!("{url}/files/status")})
+                        })
+                        .clone();
+                }
                 if item["enabled"] == true && item["service"].is_object() {
                     let id = checked(item["name"].as_str().unwrap_or_default())?;
                     item["health"] =

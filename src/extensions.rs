@@ -161,6 +161,13 @@ pub fn validate(root: &Path) -> Result<Value, String> {
     name_id(field(&m, "name")?)?;
     field(&m, "title")?;
     semver(field(&m, "version")?)?;
+    if m.get("category").is_some() {
+        field(&m, "category")?;
+    }
+    let needs = array(&m, "requires")?;
+    if needs.len() > 1 || needs.iter().any(|r| r != "media") {
+        return Err("unsupported dependency, expected requires: [\"media\"]".into());
+    }
     if !m["permissions"].is_array()
         || array(&m, "permissions")?
             .iter()
