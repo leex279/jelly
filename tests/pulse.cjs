@@ -249,7 +249,23 @@ async function test() {
     cli("make", "live", "--recipe", "plan");
     await rows.nth(2).waitFor();
     await page.setViewportSize({width: 1280, height: 360});
-    await page.locator("#railItems").evaluate(el => { el.scrollTop = el.scrollHeight; });
+    const scrollAreas = () => page.evaluate(() => ["railItems", "list"].map(id => {
+      const el = document.getElementById(id);
+      el.scrollTop = el.scrollHeight;
+      const style = getComputedStyle(el);
+      return { top: el.scrollTop, overflow: el.scrollWidth - el.clientWidth, color: style.scrollbarColor };
+    }));
+    const [rail, list] = await scrollAreas();
+    assert.ok(rail.top > 0 && list.top > 0);
+    for (const area of [rail, list]) {
+      // Headless Firefox forces scrollbar-width:none even on a scrollable element.
+      assert.ok(area.overflow <= 1);
+      assert.match(area.color, /transparent|rgba\(0, 0, 0, 0\)$/);
+    }
+    await page.click("#theme");
+    const [otherRail, otherList] = await scrollAreas();
+    assert.equal(otherRail.color, rail.color);
+    assert.notEqual(otherList.color, list.color);
     await checkFooter();
     await page.route("**/api/version", route => route.fulfill({ json: {...version, commit: null} }));
     await page.reload();

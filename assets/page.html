@@ -50,6 +50,27 @@
   /* the list */
   .listwrap { position: relative; min-height: 0; display: grid; }
   .list { overflow-y: auto; min-height: 0; padding: 22px 28px 30vh; }
+  /* Use the rail's own contrast in both themes. Keep the track clear of project actions. */
+  #railItems { --scroll-ink:var(--jy-rail-muted); margin-right:-8px; padding-right:4px }
+  #list { --scroll-ink:var(--muted) }
+  @media (forced-colors:none) {
+    :is(#railItems,#list) {
+      --thumb:color-mix(in srgb, var(--scroll-ink) 70%, transparent);
+      scrollbar-width:thin;
+      scrollbar-color:var(--thumb) transparent;
+    }
+    @supports selector(::-webkit-scrollbar) {
+      /* Standard scrollbar properties override the rounded thumb in Chromium. */
+      :is(#railItems,#list) { scrollbar-width:auto; scrollbar-color:auto }
+      :is(#railItems,#list)::-webkit-scrollbar { width:10px; height:10px }
+      :is(#railItems,#list)::-webkit-scrollbar-track { background:transparent }
+      :is(#railItems,#list)::-webkit-scrollbar-thumb {
+        background:var(--thumb); background-clip:padding-box;
+        border:2px solid transparent; border-radius:10px;
+      }
+      :is(#railItems,#list)::-webkit-scrollbar-thumb:hover { background-color:var(--scroll-ink) }
+    }
+  }
   .list > * { max-width: 1120px; margin-left: auto; margin-right: auto; }
   .list section { margin-bottom: 34px; }
   h2 { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 4px 8px; display: flex; gap: 8px; align-items: center; font-weight: 600; }
