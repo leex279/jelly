@@ -38,6 +38,20 @@ async function test() {
       assert.ok((await build.getAttribute("title")).includes(version.commit));
     }
     assert.equal(await build.textContent(), "v" + version.version + (version.commit ? " · " + version.commit.slice(0, 7) : ""));
+    // The gallery shows compact illustrations. Only opening a card loads its live view.
+    await page.click("#studioOpen");
+    await page.click('.studioDialog [data-action="tab"][data-value="1"]');
+    const recipes = await (await page.request.get(url + "/api/recipes")).json();
+    const recipeCards = page.locator('.studioDialog [data-action="recipe"]');
+    await recipeCards.first().waitFor();
+    assert.equal(await recipeCards.locator("iframe").count(), 0);
+    const art = await recipeCards.locator("svg.recipeArt[aria-hidden=true]").evaluateAll(
+      nodes => nodes.map(node => node.innerHTML)
+    );
+    assert.equal(new Set(art).size, recipes.length);
+    await page.click('.studioDialog [data-value="network"] svg');
+    assert.match(await page.getAttribute("#st-preview", "src"), /preview\/recipe\/network\?/);
+    await page.click('.studioDialog [data-action="close"]');
     async function checkFooter() {
       const bounds = await build.boundingBox();
       assert.ok(bounds && Math.abs(bounds.y + bounds.height - page.viewportSize().height) < 20);

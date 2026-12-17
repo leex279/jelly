@@ -410,6 +410,19 @@
   .studioDialog .card { display:flex; flex-direction:column; text-align:left; overflow:hidden; padding:0; border-radius:13px }
   .studioDialog .caption { padding:12px; width:100%; display:grid; gap:6px }
   .studioDialog .caption small { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden }
+  .studioDialog [data-action="recipe"] .caption { flex:1; grid-template-rows:auto 1fr auto }
+  .studioDialog .recipeArt {
+    --art:var(--jy-brand-text);
+    --tint:color-mix(in srgb,var(--art) 19%,var(--card));
+    display:block; width:100%; flex:none; background:color-mix(in srgb,var(--art) 8%,var(--page));
+    border-bottom:1px solid var(--line); font-family:var(--jy-font)
+  }
+  .studioDialog .recipeArt[data-group="Architecture"] { --art:var(--jy-unread) }
+  .studioDialog .recipeArt[data-group="Learning"] { --art:var(--jy-comment) }
+  .studioDialog .recipeArt[data-group="Decisions"] { --art:var(--jy-decision) }
+  .studioDialog .recipeArt[data-group="Production"] { --art:var(--jy-pink) }
+  .studioDialog .recipeArt[data-group="Planning"] { --art:var(--jy-favorite) }
+  .studioDialog .recipeArt[data-group="Product"] { --art:var(--jy-unread) }
   .studioDialog .sample { display:block; width:100%; overflow:hidden; container-type:inline-size; background:var(--page); aspect-ratio:16/10; border-bottom:1px solid var(--line) }
   .studioDialog .sample iframe { width:1000px; height:625px; border:0; transform-origin:top left; transform:scale(calc(100cqw / 1000px)); pointer-events:none }
   .studioDialog .preview { margin:auto; width:100%; max-width:100%; height:clamp(230px,46dvh,580px); border:1px solid var(--line); border-radius:10px }

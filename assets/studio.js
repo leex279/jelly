@@ -105,6 +105,94 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
     const frame=`<iframe title="${esc(kind==="recipe"?recipeTitle(name):name)} preview" sandbox="allow-scripts" referrerpolicy="no-referrer" ${large?'class="preview" id="st-preview"':'loading="lazy" tabindex="-1" inert'} src="/api/preview/${kind}/${enc(name)}?${esc(params)}"></iframe>`;
     return large?frame:`<span class="sample">${frame}</span>`;
   }
+  // A small diagram of the task stays legible at card size. Only the expanded
+  // preview needs to load a live recipe. Never interpolate user data into SVG.
+  const recipeThumbnail = (() => {
+    const ink="var(--ink)", paper="var(--card)", accent="var(--art)", faint="var(--tint)";
+    const box=(x,y,w,h,fill=paper,r=9,stroke="none") =>
+      `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>`;
+    const dot=(x,y,r,fill=accent) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
+    const line=(d,stroke=accent,w=3) =>
+      `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    const text=(x,y,s,size=16,fill=ink,anchor="middle") =>
+      `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" font-weight="650" text-anchor="${anchor}">${s}</text>`;
+    const tick=(x,y) => dot(x,y,10)+line(`M${x-4} ${y}l3 3 6-7`,paper,2.5);
+    const arrow=(x,y) => line(`M${x} ${y}h26m-6 -6 6 6-6 6`);
+    const rows=(items,draw) => items.map(draw).join("");
+    const play=(x,y) => dot(x,y,18)+`<path d="M${x-5} ${y-9}l14 9-14 9z" fill="${paper}"/>`;
+    const art = {
+      architecture: () => arrow(92,69)+arrow(200,69)+
+        rows(["Web","API","Data"],(s,i)=>box(12+i*108,45,80,48,i===1?accent:paper,10,accent)+text(52+i*108,75,s,17,i===1?paper:ink)),
+      calculator: () => box(24,18,272,104)+
+        rows([53,87],(v,i)=>box(42,43+40*i,104,6,faint,3)+box(42,43+40*i,v,6,accent,3)+dot(42+v,46+40*i,9)+dot(42+v,46+40*i,4,paper))+
+        text(222,54,"Per year",15)+text(222,89,"€98.11",28,accent),
+      checklist: () => box(48,12,224,116)+rows(["Tickets","Plants","Windows"],(s,i)=>
+        (i===0?tick(76,36):box(67,27+34*i,18,18,paper,5,accent))+text(98,42+34*i,s,16,ink,"start")+
+        dot(245,36+34*i,12,faint)+text(245,41+34*i,["T","K","T"][i],13,accent)),
+      compare: () => rows(["A","B"],(s,i)=>{
+        const x=27+140*i;
+        return box(x,22,126,96,paper,10,i?accent:"none")+text(x+20,47,s,17,accent)+
+          (i?tick(x+104,41)+box(x+14,60,98,19,faint)+box(x+14,87,98,15,accent)
+            :box(x+14,60,38,43,faint)+box(x+59,61,51,9,faint)+box(x+59,78,51,24,accent));
+      }),
+      experiment: () => box(25,18,270,104)+text(42,53,"Before",15,ink,"start")+text(42,96,"After",15,ink,"start")+
+        box(105,35,169,26,faint,6)+box(105,78,67,26,accent,6)+text(231,54,"200 ms",15)+text(221,98,"−60%",21,accent),
+      flashcards: () => box(53,34,214,92,accent)+box(47,25,226,92,faint)+box(41,15,238,92,paper,10,accent)+
+        text(160,47,"What does",16)+text(160,79,"HTTP 404 mean?",21,accent),
+      handbook: () => box(45,22,230,102,faint)+box(45,16,114,102)+box(161,16,114,102)+
+        text(101,48,"Wi-Fi",19,accent)+line("M68 68h67M68 84h52M183 68h67M183 84h53M183 48h29",faint,7)+
+        line("M242 16v30l-7-6-7 6V16",accent,5),
+      lesson: () => line("M77 36h166",faint,6)+line("M77 36h83",accent,6)+tick(77,36)+dot(160,36,17)+
+        text(160,42,"2",17,paper)+dot(243,36,14,paper)+text(243,41,"3",15)+box(45,67,230,52)+text(160,99,"What happens next?",18),
+      map: () => line("M65 36L160 70 70 105M160 70L240 34M160 70L252 105M240 34L252 105",accent,2)+
+        rows([[65,36],[70,105],[240,34],[252,105]],([x,y])=>dot(x,y,17)+dot(x,y,12,paper))+
+        box(118,49,84,42,accent)+text(160,76,"Core",18,paper),
+      matrix: () => box(34,12,252,116)+text(163,39,"Cost",15)+text(239,39,"Fit",15)+
+        rows(["A","B"],(s,i)=>text(68,72+34*i,s,17)+rows([0,1],j=>box(130+76*j,51+34*i,66,28,i===j?accent:faint,6)+
+        text(163+76*j,71+34*i,[[9,6],[5,8]][i][j],16,i===j?paper:ink))),
+      mockup: () => box(35,16,207,107,paper,9,accent)+box(47,28,183,12,faint)+box(47,49,46,61,faint)+
+        box(105,49,108,32,accent)+box(105,91,58,8,faint)+box(212,34,72,97,paper,11,ink)+
+        box(221,48,54,30,accent)+box(221,86,54,10,faint)+box(236,117,24,4,ink),
+      monitor: () => box(27,16,266,108)+dot(51,42,6)+text(66,48,"Running",17,ink,"start")+text(249,49,"72%",21,accent)+
+        line("M44 94h31l16-20 21 29 18-40 22 30h32l14-10 14 10h62"),
+      network: () => line("M160 46v27M60 92V73h200v19")+
+        box(104,12,112,42,accent)+text(160,39,"Router",18,paper)+
+        rows(["Wi-Fi","PC","NAS"],(s,i)=>box(17+100*i,89,86,38)+text(60+100*i,114,s,16)),
+      plan: () => box(42,13,236,114)+line("M72 38v65",faint,4)+tick(72,38)+dot(72,70,10)+dot(72,70,4,paper)+dot(72,102,9,faint)+
+        rows(["Plan","Build","Verify"],(s,i)=>text(95,44+32*i,s,17,i===1?accent:ink,"start"))+box(180,56,81,27,faint)+text(220,75,"Active",14,accent),
+      quiz: () => text(160,34,"Pick an answer",19)+rows(["A","B","C","D"],(s,i)=>{
+        const x=48+(i%2)*116,y=i<2?48:89;
+        return box(x,y,108,34,i===1?accent:paper)+text(x+54,y+23,s,17,i===1?paper:ink);
+      }),
+      review: () => box(33,16,254,108)+text(54,48,"Code changes",17,ink,"start")+tick(262,42)+
+        box(48,59,224,24,"var(--jy-bad-soft)",5)+text(60,77,"−  retry(1)",16,"var(--jy-bad)","start")+
+        box(48,88,224,24,"var(--jy-good-soft)",5)+text(60,106,"+  retry(3)",16,"var(--jy-good)","start"),
+      roadmap: () => box(22,12,276,116)+rows(["Now","Next","Later"],(s,i)=>text(74+i*86,39,s,15))+
+        box(42,51,112,17,accent)+box(120,74,87,17,accent)+box(183,97,96,17,faint),
+      scope: () => box(41,14,238,112)+line("M70 34v68h178",ink,2)+text(88,44,"Value",14,ink,"start")+text(247,119,"Effort",14,ink,"end")+
+        dot(100,65,11)+dot(154,51,7)+dot(192,82,13,faint)+dot(225,53,9,faint)+dot(131,89,6),
+      storyboard: () => rows(["Hook","Demo","Outro"],(s,i)=>{
+        const x=13+100*i;
+        return box(x,23,94,93,paper)+box(x+8,31,78,48,faint,5)+text(x+47,101,s,15)+
+          (i===1?play(x+47,55):text(x+47,64,i?"03":"01",24,accent));
+      }),
+      timeline: () => line("M31 70h258",accent,4)+dot(72,70,9)+dot(160,70,9)+dot(248,70,9)+
+        text(72,48,"Deploy",16)+text(160,104,"Alert",16)+text(248,48,"Fixed",16)+text(160,126,"09:42",14,accent),
+      triage: () => rows(["Urgent","Next","Later"],(s,i)=>{
+        const x=18+97*i;
+        return box(x,17,90,106)+text(x+45,43,s,15)+rows(Array(3-i).fill(0),(_,j)=>box(x+12,55+j*20,66,14,i?faint:accent,4));
+      }),
+      "video-review": () => box(37,13,246,114,paper)+box(47,23,226,64,faint)+play(160,55)+
+        line("M54 106h133",faint,5)+line("M54 106h74",accent,5)+dot(128,106,7)+text(236,112,"01:14",17),
+      wireflow: () => line("M115 70h41V39h49M156 70v31h49")+
+        box(22,49,98,42,accent)+text(71,76,"Start",18,paper)+box(192,17,105,43)+text(244,45,"Sign in",16)+
+        box(192,80,105,43)+text(244,108,"Join",16)
+    };
+    return name => {
+      if (!Object.hasOwn(art,name)) return sample("recipe",name);
+      return `<svg class="recipeArt" data-group="${category(name)}" viewBox="0 0 320 140" aria-hidden="true">${art[name]()}</svg>`;
+    };
+  })();
   function tags(t) {
     return (t.name===prefs.default?pill("Default"):"")+(prefs.pinned.includes(t.name)?pill("Pinned"):"")+
       (behind(t)?pill(behind(t)+" behind"):"");
@@ -150,7 +238,15 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
       return inspector();
     }
     const kind=tab===1?"recipe":"template";
-    box.innerHTML=`<div class="cards">${items.map(t=>button(kind,`${sample(kind,t.name,t.latest)}<span class="caption"><span class="flow"><strong class="stretch">${esc(kind==="recipe"?label(t):t.name)}</strong>${t.latest?"v"+t.latest:"↗"}</span><small>${esc(t.about)}</small><span class="flow">${t.latest?tags(t):pill(category(t.name))}</span></span>`,t.name,"card")).join("")}</div>`;
+    const cards=items.map(t=>{
+      const thumb=kind==="recipe"?recipeThumbnail(t.name):sample(kind,t.name,t.latest);
+      const title=kind==="recipe"?label(t):t.name;
+      return button(kind,`${thumb}<span class="caption">
+        <span class="flow"><strong class="stretch">${esc(title)}</strong>${t.latest?"v"+t.latest:"↗"}</span>
+        <small>${esc(t.about)}</small>
+        <span class="flow">${t.latest?tags(t):pill(category(t.name))}</span></span>`,t.name,"card");
+    });
+    box.innerHTML=`<div class="cards">${cards.join("")}</div>`;
   }
   async function inspector() {
     const detail=el("detail"), t=await request(template(chosen));
