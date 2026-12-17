@@ -1,4 +1,6 @@
-# compare
+# Compare Prototypes
+
+Try different versions of a feature and choose the one that works best.
 
 **Use when** the person asked for a prototype, a spike or a few takes on one
 feature, and has to choose between them by using them. It shows the versions

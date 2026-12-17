@@ -1,4 +1,6 @@
-# timeline
+# Incident Timeline
+
+Reconstruct events and test what might have caused an incident.
 
 **Use when** you are working out why something happened: an incident, a flaky
 test, a regression, a slow path. It lays what was seen out in time, puts your

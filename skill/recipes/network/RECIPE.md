@@ -1,4 +1,6 @@
-# Network architecture
+# Network Architecture
+
+Follow traffic through a local network or out to the internet.
 
 **Use when** visualize a network and compare local and internet paths.
 

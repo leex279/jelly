@@ -1,4 +1,6 @@
-# Software architecture
+# Software Architecture
+
+Follow a request through services and see what each one passes on.
 
 **Use when** trace a request across software components and inspect their contracts.
 

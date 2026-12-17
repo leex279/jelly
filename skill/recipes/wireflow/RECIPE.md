@@ -1,4 +1,6 @@
-# User journey
+# User Journey
+
+Try different paths through a feature before building it.
 
 **Use when** walk through branching screens before building a feature.
 

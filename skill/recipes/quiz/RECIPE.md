@@ -1,4 +1,6 @@
-# quiz
+# Group Quiz
+
+Play timed rounds together and compare scores.
 
 **Use when** several people answer the same questions in rounds against a clock,
 and you run it: a quiz on a call, a vote between designs, a check of what a class

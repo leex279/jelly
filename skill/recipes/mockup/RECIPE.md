@@ -1,4 +1,6 @@
-# Design mockup
+# Design Mockup
+
+Compare screen layouts at desktop and phone sizes.
 
 **Use when** test a product screen in two layouts and switch device widths.
 

@@ -165,6 +165,8 @@ are installed with the CLI and their saved templates appear in Studio.
 
 ### Built-in library
 
+Recipe previews and new copies use the Pulse colors by default. The project design takes precedence for recipes that use its tokens. Search by title (such as **Video Review**) or by CLI name (`video-review`). Existing copies keep their saved views.
+
 Studio includes ten designs. In **Designs**, choose a shared example under
 **Preview with** to compare palettes, type, corners and backgrounds on the
 same content. Select a card for a side-by-side preview before applying it.

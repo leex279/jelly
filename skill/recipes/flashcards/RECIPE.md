@@ -1,5 +1,7 @@
 # Flashcards
 
+Practice from memory and revisit the cards you missed.
+
 **Use when** practice recall and bring missed cards back for another pass.
 
 Each card pairs a question with an answer. Reveal first, then move it to the back or mark it learned. Reset restores the deck.

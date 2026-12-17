@@ -1,4 +1,6 @@
-# Video storyboard
+# Video Storyboard
+
+Plan the visuals, narration and timing of each scene.
 
 **Use when** plan the timing, visual and voiceover for each scene.
 

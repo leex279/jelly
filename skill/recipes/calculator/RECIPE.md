@@ -1,4 +1,6 @@
-# Scenario calculator
+# Scenario Calculator
+
+Adjust the numbers and compare costs before saving a scenario.
 
 **Use when** compare costs by adjusting a quantity and a rate.
 

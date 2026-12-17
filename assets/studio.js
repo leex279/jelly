@@ -9,7 +9,7 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
   document.body.append(dialog);
   const el = id => dialog.querySelector("#st-"+id);
   const button = (action, label, value="", cls="") => `<button type="button" class="${cls}" data-action="${action}" data-value="${esc(value)}">${label}</button>`;
-  const options = (values, active) => values.map(v=>`<option value="${esc(v)}"${v===active?" selected":""}>${esc(v)}</option>`).join("");
+  const options = (values, active, display = v=>v) => values.map(v=>`<option value="${esc(v)}"${v===active?" selected":""}>${esc(display(v))}</option>`).join("");
   const pill = text => `<span class="pill">${esc(text)}</span>`;
   const names = () => current().projects.map(p=>p.name);
   const groups = {
@@ -25,6 +25,7 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
   let example="";
   const exampleFor = name => example || designs.find(d=>d.name===name)?.example || "lesson";
   const label = d => d.title || d.name;
+  const recipeTitle = name => recipes.find(r=>r.name===name)?.title || name;
   const designOptions = () => designs.map(d => `<option value="${esc(d.name)}"${design===d.name?" selected":""}>${esc(label(d))}</option>`).join("");
   let p = project || "", templates, recipes, designs, prefs, design, tab, query, filter, chosen, message, busy=false;
   const root = () => `/api/projects/${enc(p)}`;
@@ -101,7 +102,7 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
     if (p) params.set("project",p);
     if (version) params.set("version",version);
     if (named!==null) params.set("design",named);
-    const frame=`<iframe title="${esc(name)} preview" sandbox="allow-scripts" referrerpolicy="no-referrer" ${large?'class="preview" id="st-preview"':'loading="lazy" tabindex="-1" inert'} src="/api/preview/${kind}/${enc(name)}?${esc(params)}"></iframe>`;
+    const frame=`<iframe title="${esc(kind==="recipe"?recipeTitle(name):name)} preview" sandbox="allow-scripts" referrerpolicy="no-referrer" ${large?'class="preview" id="st-preview"':'loading="lazy" tabindex="-1" inert'} src="/api/preview/${kind}/${enc(name)}?${esc(params)}"></iframe>`;
     return large?frame:`<span class="sample">${frame}</span>`;
   }
   function tags(t) {
@@ -120,7 +121,7 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
     const nav=tabs.map(([t,h],i)=>button("tab",`${t}${i===3&&n?" · "+n:""}<small>${h}</small>`,i,i===tab?"selected":"")).join("");
     const facets=tab===1?["All",...new Set(recipes.map(r=>category(r.name)))]:["All","Pinned","Updates"];
     const search=`<div class="flow"><input id="st-search" class="stretch" type="search" aria-label="Search library" placeholder="Search ${tabs[tab][0].toLowerCase()}…" value="${esc(query)}">
-      ${tab===2?`<label class="flow">Preview with <select id="st-example"><option value="">Suggested examples</option>${options([...new Set(designs.map(d=>d.example).filter(Boolean))].sort(),example)}</select></label>`:
+      ${tab===2?`<label class="flow">Preview with <select id="st-example"><option value="">Suggested examples</option>${options([...new Set(designs.map(d=>d.example).filter(Boolean))].sort((a,b)=>recipeTitle(a).localeCompare(recipeTitle(b))),example,recipeTitle)}</select></label>`:
         `<select id="st-filter" aria-label="Filter ${tabs[tab][0].toLowerCase()}">${options(facets,filter)}</select>${tab===1?"":button("save","+ Save from jelly")}`}</div>`;
     screen("Template Studio",summary+`<div class="tabs">${nav}</div><p>${tabs[tab][2]}</p>${search}<div id="st-results"></div>`,false,select);
     await results();
@@ -149,7 +150,7 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
       return inspector();
     }
     const kind=tab===1?"recipe":"template";
-    box.innerHTML=`<div class="cards">${items.map(t=>button(kind,`${sample(kind,t.name,t.latest)}<span class="caption"><span class="flow"><strong class="stretch">${esc(t.name)}</strong>${t.latest?"v"+t.latest:"↗"}</span><small>${esc(t.about)}</small><span class="flow">${t.latest?tags(t):pill(category(t.name))}</span></span>`,t.name,"card")).join("")}</div>`;
+    box.innerHTML=`<div class="cards">${items.map(t=>button(kind,`${sample(kind,t.name,t.latest)}<span class="caption"><span class="flow"><strong class="stretch">${esc(kind==="recipe"?label(t):t.name)}</strong>${t.latest?"v"+t.latest:"↗"}</span><small>${esc(t.about)}</small><span class="flow">${t.latest?tags(t):pill(category(t.name))}</span></span>`,t.name,"card")).join("")}</div>`;
   }
   async function inspector() {
     const detail=el("detail"), t=await request(template(chosen));
@@ -171,7 +172,7 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
     screen("Compare designs",`<div class="split">
       <div class="stack"><b>Current · ${esc(design||p||"Jelly")}</b>${before}${sample("recipe",recipe)}</div>
       <div class="stack"><b>Preview · ${esc(label(d))}</b>${after}${sample("recipe",recipe,null,false,name)}</div></div>
-      <p>Both previews show the ${esc(recipe)} recipe. Only jellies using project styling will change.</p>
+      <p>Both previews show the ${esc(recipeTitle(recipe))} recipe. Only jellies using project styling will change.</p>
       <div class="flow">${button("back","Back to designs")}${p?button("applyDesign","Use in "+esc(p),name,"primary"):button("project","Create project")}</div>`);
   }
   function noProject() {
@@ -199,7 +200,7 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
     const t=kind==="recipe"?recipes.find(r=>r.name===name):await request(template(name));
     const v=version||t.latest;
     const actions=kind==="recipe"?"":button("default",prefs.default===name?"Clear default":"Set as default",name)+button("pin",prefs.pinned.includes(name)?"Unpin":"Pin to project",name)+button("manage","Manage versions",name);
-    screen(`${name}${v?" · v"+v:" · Recipe"}`,`<div class="flow">${button("back","← Studio")}<span class="stretch">${esc(t.about)}</span>${button("desktop","Desktop")}${button("phone","Phone")}</div>
+    screen(`${kind==="recipe"?label(t):name}${v?" · v"+v:" · Recipe"}`,`<div class="flow">${button("back","← Studio")}<span class="stretch">${esc(t.about)}</span>${button("desktop","Desktop")}${button("phone","Phone")}</div>
       ${sample(kind,name,v,true)}
       <p>${kind==="recipe"?"Independent copy with example data.":"Linked copy with its own data. Upgrades are optional."} ${t.setup?"Requires agent setup. Ask your agent to follow SETUP.md.":""}</p>
       <div class="flow">${p?button("create",`Create in ${esc(p)}`,name,"primary")+actions:button("project","Create project")}</div>`);
@@ -311,7 +312,7 @@ function installStudio({esc, enc, project, drawer, refresh, go, current}) {
         const existing=new Set(current().jellies.map(j=>j.name));
         let suffix=1,name=v;
         while(existing.has(p+":"+name)) name=v+"-"+(++suffix);
-        screen("Create in "+p,nameInput(name)+`<p>${kind==="recipe"?"Independent recipe copy":`Linked to ${esc(v)} v${version}`}. Starts with example data.</p><div class="flow">${button("back","Cancel")}${button("make","Create jelly",v,"primary")}</div>`,true);
+        screen("Create in "+p,nameInput(name)+`<p>${kind==="recipe"?`Independent copy of ${esc(recipeTitle(v))}`:`Linked to ${esc(v)} v${version}`}. Starts with example data.</p><div class="flow">${button("back","Cancel")}${button("make","Create jelly",v,"primary")}</div>`,true);
         Object.assign(dialog.querySelector('[data-action="make"]').dataset,{kind,version});
         break;
       }

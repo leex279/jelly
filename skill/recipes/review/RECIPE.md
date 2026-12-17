@@ -1,4 +1,6 @@
-# review
+# Code Review
+
+Inspect code changes, ask questions and approve individual edits.
 
 **Use when** you changed code and the person has to decide whether it is what they
 asked for. It answers "did I get what I asked for, and what needs my eyes?" The

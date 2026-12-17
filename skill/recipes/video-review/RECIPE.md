@@ -1,4 +1,6 @@
-# video-review
+# Video Review
+
+Watch a cut, leave timestamped notes and track changes across versions.
 
 **Use when** someone wants to watch a rendered video and give timestamped feedback on the LAN.
 

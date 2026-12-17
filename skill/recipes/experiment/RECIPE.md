@@ -1,4 +1,6 @@
-# Experiment
+# Before & After
+
+Compare paired measurements to see what changed.
 
 **Use when** compare paired measurements and inspect a performance tradeoff.
 

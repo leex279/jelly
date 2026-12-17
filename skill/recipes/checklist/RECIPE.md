@@ -1,4 +1,6 @@
-# Shared checklist
+# Shared Checklist
+
+See who’s doing what and check off tasks together.
 
 **Use when** track shared tasks, owners and completion together.
 
