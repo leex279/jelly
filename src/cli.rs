@@ -39,6 +39,8 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Cmd {
+    /// Manage household extensions, local agent skills and background services.
+    Extension { #[command(subcommand)] action: crate::extension_cli::Action },
     /// Select or register a household profile for this daemon on this computer.
     Identity { name: Option<String> },
     /// Show household attribution, transfer to a profile or mark as shared by the household.
@@ -141,8 +143,8 @@ pub enum Cmd {
     /// the agent to show the plan as a jelly. `jelly setup` writes the hook.
     #[command(hide = true)]
     PlanApproved,
-    /// List the built-in recipes: starting points for jellies that are easy to
-    /// get wrong. With a NAME, print its RECIPE.md; with --out, write its files.
+    /// List built-in recipes and those on a reachable extension host.
+    /// With a NAME, print its RECIPE.md. Use --out to write built-in files.
     Recipes {
         name: Option<String>,
         /// Write the recipe's files into this folder to edit, then `jelly make NAME --from DIR`.

@@ -11,9 +11,8 @@ requires-python = ">=3.10"
 jelly-media = "jelly_lan_media.jelly_media:main"
 
 [tool.setuptools]
-packages = ["jelly_lan_media", "jelly_lan_media.recipe"]
-package-dir = {jelly_lan_media = "media", "jelly_lan_media.recipe" = "skill/recipes/video-review"}
+packages = ["jelly_lan_media"]
+package-dir = {jelly_lan_media = "media"}
 
 [tool.setuptools.package-data]
 jelly_lan_media = ["upload.html"]
-"jelly_lan_media.recipe" = ["state.json", "view.html", "verbs.js"]

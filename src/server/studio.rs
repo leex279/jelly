@@ -42,12 +42,16 @@ pub(super) async fn update(State(app): State<Shared>, Path(project): Path<String
     Ok(Json(prefs))
 }
 
-pub(super) async fn recipes() -> Json<Value> {
-    Json(json!(RECIPES.iter().map(|r| json!({"name":r.name, "title":r.title(), "about":r.summary()})).collect::<Vec<_>>()))
+pub(super) async fn recipes(State(app): State<Shared>) -> Json<Value> {
+    let mut items: Vec<_> = RECIPES.iter().map(|r| json!({"name":r.name, "title":r.title(), "about":r.summary()})).collect();
+    items.extend(extensions::recipes(&extensions::home(&app)));
+    Json(json!(items))
 }
 
-fn recipe_files(name: &str) -> Result<tpl::Files, Error> {
-    let recipe = crate::recipes::get(name).map_err(Error::Invalid)?;
+fn recipe_files(home: &std::path::Path, name: &str) -> Result<tpl::Files, Error> {
+    let Ok(recipe) = crate::recipes::get(name) else {
+        return extensions::recipe(home, name);
+    };
     Ok(tpl::Files {
         view: recipe.text("view.html").unwrap_or_default().into(),
         verbs: recipe.text("verbs.js").unwrap_or_default().into(),
@@ -62,12 +66,14 @@ pub(super) struct Start {
     name: String,
     project: String,
     by: Option<String>,
+    #[serde(default)]
+    about: String,
 }
 
 pub(super) async fn make_recipe(State(app): State<Shared>, Path(recipe): Path<String>, Json(r): Json<Start>) -> Result<Json<Event>, ApiError> {
     let by = by(r.by)?;
-    let files = recipe_files(&recipe)?;
-    let made = app.change(|s| s.make(&r.name, files.view.clone(), files.verbs.clone(), files.state.clone(), &by, false, "", &r.project))?;
+    let files = recipe_files(&extensions::home(&app), &recipe)?;
+    let made = app.change(|s| s.make(&r.name, files.view.clone(), files.verbs.clone(), files.state.clone(), &by, false, &r.about, &r.project))?;
     template::add_assets(&app, &made.jelly, &files, &by).await?;
     Ok(made)
 }
@@ -97,7 +103,7 @@ pub(super) async fn preview(State(app): State<Shared>, Path((kind, name)): Path<
         (store.home().to_path_buf(), design)
     };
     let mut files = match kind.as_str() {
-        "recipe" => recipe_files(&name)?,
+        "recipe" => recipe_files(&home, &name)?,
         "template" => tpl::read(&home, &name, q.version)?.1,
         _ => return Err(Error::Invalid("expected a recipe or template".into()).into()),
     };

@@ -18,7 +18,7 @@ fn studio_shows_readable_titles_and_pulse_frames_without_renaming_recipes() {
     let d = Daemon::start();
     let recipes = get(&d, "/api/recipes");
     let items = recipes.as_array().unwrap();
-    assert!(items.iter().any(|r| r["name"] == "video-review" && r["title"] == "Video Review"));
+    assert!(items.iter().any(|r| r["name"] == "plan" && r["title"] == "Work Plan"));
     for item in items {
         let id = item["name"].as_str().unwrap();
         let title = item["title"].as_str().unwrap();
@@ -175,9 +175,9 @@ fn everyday_progress_and_bookmarks_follow_the_actor() {
 }
 
 #[test]
-fn everyday_shared_edits_and_review_resolution_are_undoable() {
+fn everyday_shared_edits_validate_inputs() {
     let d = Daemon::start();
-    for recipe in ["calculator", "checklist", "video-review"] {
+    for recipe in ["calculator", "checklist"] {
         run(&d, &["make", recipe, "--recipe", recipe]);
     }
     let apply = |name: &str, verb: &str, args: Value| {
@@ -196,14 +196,4 @@ fn everyday_shared_edits_and_review_resolution_are_undoable() {
         let url = format!("{}/api/jellies/learn:{name}/do", d.url);
         assert!(ureq::post(&url).send_json(json!({"by":"person","verb":verb,"args":args})).is_err());
     }
-    let src = format!("/media/{}.mp4", "a".repeat(64));
-    let video = "video-review";
-    apply(video, "addVersion", json!({"src":src,"title":"Cut"}));
-    let before = apply(video, "feedback", json!({"src":src,"kind":"change","seconds":5,"text":"Slow down"}));
-    let after = apply(video, "resolve", json!({"src":src,"index":0,"resolved":true}));
-    let cut = &after["versions"][0];
-    assert_eq!(cut["notes"][0]["resolution"]["by"], "person:Thomas");
-    assert_eq!(cut["verdict"]["status"], "changes");
-    run(&d, &["undo", video]);
-    assert_eq!(get(&d, "/api/jellies/learn:video-review")["state"], before);
 }

@@ -52,29 +52,22 @@ the mounted volume intact. No file manager or additional cleanup job is needed.
 
 Use your fork CLI and set the public LAN origin with jelly use.
 Run directly from this checkout with Python, or install the console command
-from the repo root with `uv tool install .`. The package includes the video-review
-recipe, so the existing Jelly CLI can create reviews before its next upgrade.
+from the repo root with `uv tool install .`.
 
 ```sh
-python3 media/jelly_media.py review final.mp4 --jelly youtube:archon-v6 --title "Archon v6"
-jelly-media review revised.mp4 --jelly youtube:archon-v6 --title "Archon v6"
 jelly-media upload slides.pdf --jelly youtube:archon-v6 --json
 jelly-media link MEDIA_ID --jelly youtube:second
 jelly state youtube:archon-v6
 ```
 
 Pass --url on the client to override the saved URL. Use --json to get id,
-url, link, bytes and filename for automation. Use a stable project:name across
-renders. The review command creates the Jelly once and appends later versions.
+url, link, bytes and filename for automation. Use a stable project:name for repeated uploads.
 MP4 with H.264 and AAC is recommended for phones. Files are not transcoded.
 For other Jellies, use the returned relative URL in the view. Non-video files
 are served as binary downloads. These URLs only work on this host. Media
 does not travel with exports, relay shares or jelly pull.
 
-Browse to /files/ to upload to an active Jelly. For a video-review Jelly,
-the browser also appends a version. The browser uses its existing Jelly profile.
-All other uploads return a link for use in a view. For an empty review,
-create it first with `jelly make youtube:example --recipe video-review`.
+Browse to /files/ to upload to an active Jelly. An enabled extension can declare an attachment handler by state kind, allowed extensions and verb. Browser uploads then invoke that verb with src and title using the selected profile. Other uploads return a link.
 
 ## Retention and storage
 

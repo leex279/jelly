@@ -257,52 +257,26 @@ def client(args):
     if urlsplit(origin).scheme not in ("http", "https") or urlsplit(origin).path:
         raise Problem("Specify a Jelly origin such as https://jelly.example.com")
     name = args.jelly
-    if not name:
-        slug = re.sub("[^a-z0-9]+", "-", (args.title or args.file.stem).lower()).strip("-")
-        name = "youtube:" + (slug or "review")
     if not re.fullmatch(r"[\w.-]+:[\w.-]+", name):
         raise Problem("Specify the full project:name with --jelly.")
 
-    def cli(*command):
-        return subprocess.check_output([binary, "--url", origin, *command], text=True, encoding="utf-8")
-
-    review = args.command == "review"
-    if review:
-        if args.file.suffix.lower() not in VIDEO or not args.file.is_file():
-            raise Problem("Choose an existing MP4, MOV or WebM video.")
-        with urlopen(origin + "/files/status", timeout=10) as response:
-            if json.load(response).get("service") != "jelly-media":
-                raise Problem("Missing Jelly media service.")
-        row = listing(origin).get(name)
-        if row is None:
-            recipe = HERE / "recipe" if __package__ else HERE.parent / "skill" / "recipes" / "video-review"
-            cli("make", name, "--from", str(recipe), "--about", args.title or args.file.stem)
-        else:
-            state = json.loads(cli("state", name))
-            if row["archived"] or not isinstance(state, dict) or state.get("kind") != "video-review":
-                raise Problem("Choose a new ID or an active video-review Jelly. No Jelly was replaced.")
     result = send(origin, name, getattr(args, "file", None), getattr(args, "id", None))
     result["link"] = origin + "/j/" + quote(name, safe=":") + "/"
-    if review:
-        payload = dict(src=result["url"], title=args.title or args.file.stem)
-        cli("do", name, "addVersion", json.dumps(payload))
-    print(json.dumps(result) if args.json else result["link"] if review else result["url"])
+    print(json.dumps(result) if args.json else result["url"])
 
 
 def main():
     parser = argparse.ArgumentParser(prog="jelly-media")
     commands = parser.add_subparsers(dest="command", required=True)
-    for action in ("upload", "review", "link"):
+    for action in ("upload", "link"):
         p = commands.add_parser(action)
         p.add_argument("--url")
-        p.add_argument("--jelly", required=action != "review")
+        p.add_argument("--jelly", required=True)
         p.add_argument("--json", action="store_true")
         if action == "link":
             p.add_argument("id")
         else:
             p.add_argument("file", type=Path)
-        if action == "review":
-            p.add_argument("--title")
     commands.add_parser("serve")
     commands.add_parser("cleanup").add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
