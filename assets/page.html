@@ -232,6 +232,11 @@
   .top { padding:0 20px 0 0; gap:12px }
   .identity { display:flex; align-items:center; gap:10px; height:61px; width:202px; flex:none; background:var(--jy-rail); padding:0 18px }
   .identity .home { color:var(--jy-rail-text); font-size:25px; letter-spacing:-.04em }
+  /* The full viewer covers the rail. Let the light header continue behind the logo. */
+  @media (min-width:901px) {
+    .app:has(> .rail[inert]) .identity { background:light-dark(transparent, var(--jy-rail)) }
+    .app:has(> .rail[inert]) .home { color:light-dark(var(--bar-ink), var(--jy-rail-text)) }
+  }
   #notify svg { display:none }
   .identity .logo { width:36px; height:36px }
   .find { margin:0; max-width:470px; min-width:0 }

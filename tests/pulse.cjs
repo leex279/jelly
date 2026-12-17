@@ -129,10 +129,25 @@ async function test() {
     assert.equal(await width(), 598);
     await divider.press("ArrowLeft");
     assert.equal(await width(), 622);
+    const logo = () => page.locator(".identity").evaluate(el => ({
+      background: getComputedStyle(el).backgroundColor,
+      text: getComputedStyle(el.querySelector(".word")).color
+    }));
+    await page.emulateMedia({colorScheme:"light"});
+    const splitLogo = await logo();
+    assert.equal(splitLogo.background, await page.locator("#rail").evaluate(el => getComputedStyle(el).backgroundColor));
     await page.click("#expand");
     assert.ok(await divider.isHidden());
+    assert.deepEqual(await logo(), {
+      background: "rgba(0, 0, 0, 0)",
+      text: await page.locator(".top").evaluate(el => getComputedStyle(el).color)
+    });
+    await page.click("#theme");
+    assert.deepEqual(await logo(), splitLogo);
+    await page.click("#theme");
     assert.equal(await frame.locator("body").getAttribute("data-test"), "preserved");
     await page.click("#expand");
+    assert.deepEqual(await logo(), splitLogo);
     assert.equal(await width(), 622);
     await page.click("#back");
     await page.waitForSelector("#full", {state:"hidden"});
