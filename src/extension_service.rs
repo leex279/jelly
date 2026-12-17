@@ -40,7 +40,7 @@ fn name(home: &Path, id: &str) -> Result<String, String> {
     {
         hash = (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3);
     }
-    Ok(format!("jelly-extension-{hash:016x}"))
+    Ok(format!("jelly-ext-{hash:016x}"))
 }
 
 #[cfg(target_os = "linux")]
@@ -89,7 +89,7 @@ pub fn manage(home: &Path, action: &str, id: &str) -> Result<String, String> {
             let target = package.join("code");
             let executable = target.join(entry.strip_prefix(&dir).map_err(|e| e.to_string())?);
             let sock = socket(home, id)?;
-            let service_text = format!("[Unit]\nDescription=Jelly extension {id}\nRequires={socket_unit}\nAfter={socket_unit}\n[Service]\nType=simple\nDynamicUser=yes\nExecStart={runtime} {}\nWorkingDirectory={}\nEnvironment=JELLY_EXTENSION_SOCKET={}\nEnvironment=JELLY_EXTENSION_DATA=/var/lib/{name}\nStateDirectory={name}\nStateDirectoryMode=0700\nNoNewPrivileges=yes\nPrivateTmp=yes\nPrivateDevices=yes\nProtectSystem=strict\nProtectHome=yes\nInaccessiblePaths={}\nRestrictAddressFamilies=AF_UNIX\nUMask=0077\nMemoryMax=512M\nTasksMax=32\nRestart=on-failure\nRestartSec=2\nTimeoutStopSec=5\n", quote(&executable)?, quote(&target)?, sock.display(), quote(&PathBuf::from(format!("-{}", fs::canonicalize(home).map_err(|e| e.to_string())?.display())))?);
+            let service_text = format!("[Unit]\nDescription=Jelly extension {id}\nRequires={socket_unit}\nAfter={socket_unit}\n[Service]\nType=simple\nDynamicUser=yes\nExecStart={runtime} {}\nWorkingDirectory={}\nEnvironment=JELLY_EXTENSION_SOCKET={}\nEnvironment=JELLY_EXTENSION_DATA=/var/lib/{name}\nStateDirectory={name}\nStateDirectoryMode=0700\nNoNewPrivileges=yes\nPrivateTmp=yes\nPrivateDevices=yes\nProtectSystem=strict\nProtectHome=yes\nInaccessiblePaths={}\nRestrictAddressFamilies=AF_UNIX\nUMask=0077\nMemoryMax=512M\nTasksMax=32\nRestart=on-failure\nRestartSec=2\nTimeoutStopSec=5\n", quote(&executable)?, target.display(), sock.display(), quote(&PathBuf::from(format!("-{}", fs::canonicalize(home).map_err(|e| e.to_string())?.display())))?);
             let socket_text = format!("[Unit]\nDescription=Private socket for Jelly extension {id}\n[Socket]\nListenStream={}\nSocketUser={uid}\nSocketMode=0600\nRemoveOnStop=yes\n[Install]\nWantedBy=sockets.target\n", sock.display());
             if units.join(&socket_unit).exists() {
                 systemctl(&["stop", &socket_unit, &service_unit])?;
@@ -103,7 +103,27 @@ pub fn manage(home: &Path, action: &str, id: &str) -> Result<String, String> {
                 "0644",
             )?;
             systemctl(&["daemon-reload"])?;
-            systemctl(&["enable", "--now", &socket_unit])?;
+            if let Err(error) = systemctl(&["enable", "--now", &socket_unit]) {
+                let diagnostics = privileged(
+                    "journalctl",
+                    &[
+                        "--no-pager",
+                        "-b",
+                        "-n",
+                        "25",
+                        "-u",
+                        &socket_unit,
+                        "-u",
+                        &service_unit,
+                    ],
+                )
+                .unwrap_or_else(|e| e);
+                let verify =
+                    privileged("systemd-analyze", &["verify", &service_unit, &socket_unit])
+                        .unwrap_or_else(|e| e);
+                let _ = systemctl(&["disable", "--now", &socket_unit]);
+                return Err(format!("{error}\n{diagnostics}\n{verify}"));
+            }
             Ok(format!("installed {service_unit}"))
         }
         "restart" => {
