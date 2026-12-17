@@ -1,4 +1,6 @@
-# Project roadmap
+# Project Roadmap
+
+Track milestones and the tasks that move each one forward.
 
 **Use when** track milestones and the individual tasks that move a project forward.
 

@@ -1,4 +1,6 @@
-# plan
+# Work Plan
+
+Follow work as it happens, reorder steps or pause for a decision.
 
 **Use when** the work has more than three steps or will run longer than a few
 minutes. The person watches you work through the plan and steers it: they

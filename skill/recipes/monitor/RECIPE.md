@@ -1,4 +1,6 @@
-# monitor
+# Live Monitor
+
+Watch a run in progress and flag anything that needs attention.
 
 **Use when** you start something that runs for minutes or hours (a benchmark, an
 eval, a migration, a crawl, a test loop) and the person should be able to glance

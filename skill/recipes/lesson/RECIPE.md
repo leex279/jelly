@@ -1,4 +1,6 @@
-# Guided lesson
+# Guided Lesson
+
+Learn a concept in short steps and check your understanding.
 
 **Use when** teach a concept in short steps with a comprehension check.
 

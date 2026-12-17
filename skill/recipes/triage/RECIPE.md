@@ -1,4 +1,6 @@
-# triage
+# Issue Triage
+
+Sort a backlog of issues, findings or failed tests into next steps.
 
 **Use when** there are roughly 10 to 100 things (issues, failing tests, review
 comments, TODOs, findings) and the person has to agree what happens to each.

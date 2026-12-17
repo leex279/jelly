@@ -1,4 +1,6 @@
-# map
+# System Map
+
+Explore how parts of a system connect and trace a path between them.
 
 **Use when** the person needs to see how a system fits together, or you are about
 to change something and want them to see where it sits. It answers "what is

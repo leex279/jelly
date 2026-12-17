@@ -14,6 +14,33 @@ fn get(d: &Daemon, path: &str) -> Value {
 }
 
 #[test]
+fn studio_shows_readable_titles_and_pulse_frames_without_renaming_recipes() {
+    let d = Daemon::start();
+    let recipes = get(&d, "/api/recipes");
+    let items = recipes.as_array().unwrap();
+    assert!(items.iter().any(|r| r["name"] == "video-review" && r["title"] == "Video Review"));
+    for item in items {
+        let id = item["name"].as_str().unwrap();
+        let title = item["title"].as_str().unwrap();
+        assert_ne!(title, id);
+        assert!(title.starts_with(char::is_uppercase), "{id}: {title}");
+        assert!(item["about"].as_str().unwrap().starts_with(char::is_uppercase), "{id}");
+        let preview = ureq::get(&format!("{}/api/preview/recipe/{id}", d.url))
+            .call().unwrap().into_string().unwrap();
+        run(&d, &["make", id, "--recipe", id]);
+        let made = get(&d, &format!("/api/jellies/learn:{id}"));
+        for html in [preview.as_str(), made["view"].as_str().unwrap()] {
+            if id == "compare" {
+                assert!(html.contains(r#"<jelly-compare class="pulse">"#));
+                assert!(html.contains(r#"<html lang="en">"#));
+            } else {
+                assert!(html.contains(r#"class="jy pulse"#), "{id}");
+            }
+        }
+    }
+}
+
+#[test]
 fn studio_presets_preview_and_make_independent_project_aware_examples() {
     let d = Daemon::start();
     let library = get(&d, "/api/designs");

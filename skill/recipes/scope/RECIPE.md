@@ -1,4 +1,6 @@
-# scope
+# Scope Planner
+
+Balance value against effort and choose what fits.
 
 **Use when** the decision is a tradeoff between many parts, not a pick between two
 or three options: what goes in a release, where a budget goes, which risks to

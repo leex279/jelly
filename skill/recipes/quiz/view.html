@@ -1,20 +1,20 @@
-<!doctype html><html class="jy jy-dark"><head><meta charset="utf-8"><title>Quiz</title>
+<!doctype html><html class="jy pulse"><head><meta charset="utf-8"><title>Group Quiz</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root{--bg:var(--jy-page);--fg:var(--jy-ink);--mute:var(--jy-muted);--card:var(--jy-card);--o0:#d81b60;--o1:#2563eb;--o2:#b45309;--o3:#15803d}
+:root{--bg:var(--jy-page);--fg:var(--jy-ink);--mute:var(--jy-muted);--card:var(--jy-card);--o0:var(--jy-action);--o1:#2563eb;--o2:#b45309;--o3:#15803d}
 *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui;min-height:100vh;padding:18px}
 main{max-width:900px;margin:auto;text-align:center} h1{font-size:28px;margin:6px 0} .mute{color:var(--mute)}
 .q{font-size:clamp(22px,4vw,34px);font-weight:800;margin:18px 0}
 .opts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
 .opt{border:0;border-radius:14px;padding:22px 14px;font:700 20px system-ui;color:#fff;cursor:pointer;min-height:84px;position:relative}
-.opt[disabled]{opacity:.45;cursor:default} .opt.mine{outline:4px solid #fff;opacity:1}
+.opt[disabled]{opacity:.45;cursor:default} .opt.mine{outline:4px solid var(--jy-ink);opacity:1}
 .bar{position:absolute;left:0;bottom:0;height:6px;background:#fff9;border-radius:0 0 0 14px}
-.timer{height:10px;background:#ffffff22;border-radius:6px;overflow:hidden;margin-top:6px}.timer i{display:block;height:100%;background:#facc15}
+.timer{height:10px;background:var(--jy-line-2);border-radius:6px;overflow:hidden;margin-top:6px}.timer i{display:block;height:100%;background:var(--jy-brand-text)}
 .board{background:var(--card);border-radius:14px;padding:12px 16px;margin-top:18px;text-align:left}
-.row{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #ffffff14}.row.me{color:#facc15;font-weight:700}
-.join{margin-top:24px} .join input{font:18px system-ui;padding:10px;border-radius:10px;border:0;width:220px} .join button{font:700 18px system-ui;padding:10px 18px;border-radius:10px;border:0;background:#facc15;color:#1e1033;margin-left:6px;cursor:pointer}
+.row{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--jy-line)}.row.me{color:var(--jy-brand-text);font-weight:700}
+.join{margin-top:24px} .join input{font:18px system-ui;padding:10px;border-radius:10px;border:1px solid var(--jy-line-2);background:var(--jy-card);color:var(--jy-ink);width:220px;max-width:100%} .join button{font:700 18px system-ui;padding:10px 18px;border-radius:10px;border:0;background:var(--jy-action);color:var(--jy-action-ink);margin-left:6px;cursor:pointer}
 .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px}.chip{background:var(--card);border-radius:20px;padding:6px 12px}
-.right{outline:4px solid #4ade80} .bonus{display:inline-block;background:#facc15;color:#1e1033;font-weight:800;border-radius:20px;padding:4px 12px;margin-top:6px;animation:pop .5s ease} @keyframes pop{from{transform:scale(.6)}} .note{min-height:24px;margin-top:10px;color:#fde68a}
+.right{outline:4px solid #4ade80} .bonus{display:inline-block;background:var(--jy-action);color:var(--jy-action-ink);font-weight:800;border-radius:20px;padding:4px 12px;margin-top:6px;animation:pop .5s ease} @keyframes pop{from{transform:scale(.6)}} .note{min-height:24px;margin-top:10px;color:var(--jy-brand-text)}
 @media(max-width:520px){.opts{grid-template-columns:1fr}}
 </style>
 <main id="app"></main>

@@ -1,4 +1,6 @@
-# Reference handbook
+# Reference Handbook
+
+Find a topic, expand the next steps and bookmark your place.
 
 **Use when** look up a symptom or read a practical guide one topic at a time.
 

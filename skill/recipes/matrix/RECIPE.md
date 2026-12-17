@@ -1,4 +1,6 @@
-# Decision matrix
+# Decision Matrix
+
+Rank options and see how the result changes with your priorities.
 
 **Use when** compare options and see how changing priorities affects their ranking.
 

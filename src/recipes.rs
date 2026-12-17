@@ -26,6 +26,23 @@ impl Recipe {
         self.file(path).and_then(|b| std::str::from_utf8(b).ok())
     }
 
+    /// Display name for people. The directory name stays the stable CLI and API key.
+    pub fn title(&self) -> &'static str {
+        self.text("RECIPE.md")
+            .and_then(|doc| doc.lines().next())
+            .and_then(|heading| heading.strip_prefix("# "))
+            .unwrap_or(self.name)
+    }
+
+    /// One-line introduction below the heading, before the agent instructions.
+    pub fn summary(&self) -> String {
+        self.text("RECIPE.md")
+            .and_then(|doc| doc.lines().skip(1).find(|line| !line.trim().is_empty()))
+            .filter(|line| !line.starts_with("**"))
+            .map(str::to_owned)
+            .unwrap_or_else(|| self.use_when())
+    }
+
     /// The first sentence after "**Use when**" in RECIPE.md, on one line.
     pub fn use_when(&self) -> String {
         let doc = self.text("RECIPE.md").unwrap_or("");

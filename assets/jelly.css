@@ -56,10 +56,12 @@
 /* The blob: jelly's mark on anything that is jelly's. */
 .jy-mark { display: inline-block; flex: none; width: 20px; height: 20px; background: var(--jy-blob) center / contain no-repeat; }
 
-/* Pulse belongs to the home page only. Authored views retain the base palette. */
-html.jy.pulse {
+/* The home page and built-in recipe frames opt into Pulse. Compare keeps its
+   controls inside a shadow root so product screens retain their own styling. */
+html.jy.pulse, html.jy.pulse > jelly-ui.jy, :host(.pulse) {
   --jy-page: light-dark(#f4f7f8, #101c23); --jy-card: light-dark(#fff, #15262f);
   --jy-ink: light-dark(#172e37, #eff8fa); --jy-muted: light-dark(#516871, #aac0ca);
+  --jy-ink-2: color-mix(in srgb, var(--jy-ink) 70%, var(--jy-muted));
   --jy-line: light-dark(#e1e9ec, #2a414b); --jy-line-2: light-dark(#c2d2d7, #45616a);
   --jy-bar: var(--jy-card); --jy-bar-line: var(--jy-line); --jy-soft: var(--jy-page);
   --jy-brand: light-dark(#00705f, #73e8c1); --jy-brand-soft: light-dark(#d9f6ec, #18483f);
@@ -81,12 +83,12 @@ html.jy.jy-guide {
   --key:var(--color-primary,var(--jy-brand-text)); --alt:var(--color-secondary,var(--jy-info,var(--jy-brand)));
   --contrast:var(--color-on-primary,var(--jy-card)); --rule:color-mix(in srgb,var(--ink) 14%,transparent);
   --wash:color-mix(in srgb,var(--key) 9%,var(--panel)); --round:var(--shape-radius,15px);
-  --display:var(--font-display,system-ui); --mono:var(--font-mono,ui-monospace,monospace);
+  --display:var(--font-display,var(--jy-font)); --mono:var(--font-mono,var(--jy-mono));
   background-color:var(--paper);
   background-image:var(--shape-pattern,none);
   background-size:32px 32px;
   background-position:50% 0;
-  color:var(--ink); font:16px/1.5 var(--font-body,system-ui);
+  color:var(--ink); font:16px/1.5 var(--font-body,var(--jy-font));
 }
 .jy-guide body { margin:0; color:inherit; font:inherit; background:transparent }
 .jy-guide main { padding:clamp(14px,2.6vw,28px); max-width:1100px; margin:auto; overflow-wrap:anywhere }
@@ -102,7 +104,7 @@ html.jy.jy-guide {
 .jy-guide main .stack { display:grid; gap:16px; align-content:start; grid-template-columns:minmax(0,1fr) }
 .jy-guide main .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
 .jy-guide main .split { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px }
-.jy-guide main button { cursor:pointer; padding:11px 16px; border:1px solid var(--rule); border-radius:var(--round); background:var(--panel); font:600 15px/1.35 var(--font-body,system-ui); color:var(--ink); text-align:left; overflow-wrap:anywhere }
+.jy-guide main button { cursor:pointer; padding:11px 16px; border:1px solid var(--rule); border-radius:var(--round); background:var(--panel); font:600 15px/1.35 var(--font-body,var(--jy-font)); color:var(--ink); text-align:left; overflow-wrap:anywhere }
 .jy-guide main button:hover,.jy-guide main button[aria-pressed=true] { border-color:var(--key); color:var(--key); background:var(--wash) }
 .jy-guide main button:focus-visible { outline:3px solid var(--key); outline-offset:3px }
 .jy-guide main button.cta { color:var(--contrast); background:var(--key) }

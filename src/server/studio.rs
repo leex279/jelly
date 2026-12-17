@@ -43,7 +43,7 @@ pub(super) async fn update(State(app): State<Shared>, Path(project): Path<String
 }
 
 pub(super) async fn recipes() -> Json<Value> {
-    Json(json!(RECIPES.iter().map(|r| json!({"name":r.name, "about":r.use_when()})).collect::<Vec<_>>()))
+    Json(json!(RECIPES.iter().map(|r| json!({"name":r.name, "title":r.title(), "about":r.summary()})).collect::<Vec<_>>()))
 }
 
 fn recipe_files(name: &str) -> Result<tpl::Files, Error> {
