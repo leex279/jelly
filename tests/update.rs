@@ -1,17 +1,44 @@
-#![cfg(unix)]
-
 mod common;
 use common::Daemon;
 
 use serde_json::{json, Value};
-use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+#[cfg(unix)]
+use std::{os::unix::fs::PermissionsExt, path::{Path, PathBuf}, process::Command};
+use std::process::Output;
 use std::time::Duration;
 
 // What the binary reports (build.rs).
 const VERSION: &str = env!("JELLY_VERSION");
+const COMMIT: &str = env!("JELLY_COMMIT");
+const NEXT: &str = "1234567890123456789012345678901234567890";
 
+fn fork(head: &str, status: &str) -> String {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let reference = json!({"object":{"sha":head}}).to_string();
+    let comparison = json!({"status":status}).to_string();
+    let path = format!("/compare/{COMMIT}...{head}?per_page=1");
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut reader = BufReader::new(&stream);
+            let mut request = String::new();
+            reader.read_line(&mut request).unwrap();
+            let body = match request.split_whitespace().nth(1).unwrap() {
+                "/git/ref/heads/development" => &reference,
+                p if p == path => &comparison,
+                p => panic!("unexpected source check {p}"),
+            };
+            for line in reader.lines() {
+                if line.unwrap().is_empty() { break; }
+            }
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+        }
+    });
+    url
+}
+
+#[cfg(unix)]
 fn script(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap();
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -40,6 +67,7 @@ fn until(url: &str, done: impl Fn(&Value) -> bool) -> Value {
 /// a stub for `npm`. The stub writes down how it was called and puts a "new
 /// release" at the binary's path: a script that says it is 99.0.0 and is
 /// otherwise this build.
+#[cfg(unix)]
 struct NpmInstall {
     dir: tempfile::TempDir,
     exe: PathBuf,
@@ -47,6 +75,7 @@ struct NpmInstall {
     registry: String,
 }
 
+#[cfg(unix)]
 impl NpmInstall {
     fn new() -> NpmInstall {
         let dir = tempfile::tempdir().unwrap();
@@ -86,6 +115,7 @@ impl NpmInstall {
 /// `jelly update` on an npm install: npm installs the latest release, the new
 /// binary writes the agents' skill, and the daemon starts again on it.
 #[test]
+#[cfg(unix)]
 fn update_installs_with_npm_writes_the_skill_and_restarts_the_daemon() {
     let install = NpmInstall::new();
     let daemon = install.daemon();
@@ -106,6 +136,7 @@ fn update_installs_with_npm_writes_the_skill_and_restarts_the_daemon() {
 /// The jelly page's "Update now": the daemon says why an update failed, and
 /// after one that worked it starts again, which the page sees as a new start time.
 #[test]
+#[cfg(unix)]
 fn the_daemon_updates_itself_and_says_when_it_could_not() {
     let install = NpmInstall::new();
     script(&install.npm, "#!/bin/sh\necho 'npm error code EACCES' >&2\nexit 243\n");
@@ -135,21 +166,27 @@ fn the_daemon_updates_itself_and_says_when_it_could_not() {
 #[test]
 fn a_source_build_is_told_the_commands_to_run() {
     let home = tempfile::tempdir().unwrap();
-    let registry = common::registry("99.0.0");
+    let registry = fork(NEXT, "ahead");
     let daemon = Daemon::spawn(common::serve(home.path()).env("JELLY_UPDATE_URL", &registry));
     let url = daemon.url.clone();
     let v = until(&url, |v| v["newer"] == true);
     let refused = ureq::post(&format!("{url}/api/update")).call();
     let jelly = |registry: &str| common::jelly().args(["--url", &url, "update"]).env("JELLY_UPDATE_URL", registry).output().unwrap();
     let out = jelly(&registry);
-    let current = jelly(&common::registry(VERSION));
+    let current = jelly(&fork(COMMIT, ""));
 
     assert_eq!(v["install"], "source");
-    assert!(v["commands"][1].as_str().unwrap().starts_with("cargo install --path "), "{v}");
+    assert_eq!(v["development"], NEXT);
+    assert!(v["latest"].is_null());
+    assert!(v["commands"][0].as_str().unwrap().contains("leex279/jelly.git --branch development"), "{v}");
     assert!(matches!(refused, Err(ureq::Error::Status(409, _))), "{refused:?}");
     let said = text(&out);
-    assert!(out.status.success() && said.contains("jelly 99.0.0 is out") && said.contains("  cargo install --path "), "{said}");
-    assert_eq!(text(&current), format!("jelly {VERSION} is up to date (latest release: {VERSION}).\n"));
+    assert!(out.status.success() && said.contains("behind leex279/jelly development") && said.contains("cargo install --locked"), "{said}");
+    assert!(current.status.success() && text(&current).contains("matches leex279/jelly development"), "{}", text(&current));
+    for api in [fork(NEXT, "diverged"), fork(NEXT, "behind"), common::registry("99.0.0"), "off".into()] {
+        let out = jelly(&api);
+        assert!(!out.status.success() && !text(&out).contains("cargo install"), "{}", text(&out));
+    }
 }
 
 /// `jelly doctor` names what is behind with the command that fixes it, and
@@ -161,16 +198,16 @@ fn doctor_says_what_to_fix_and_how() {
     let (_refused, port) = common::refused_port();
     let jelly = |registry: &str, args: &[&str]| {
         common::jelly().args(["--url", &format!("http://127.0.0.1:{port}")]).args(args)
-            .env("HOME", home.path()).env("JELLY_UPDATE_URL", registry).env("JELLY_CHROME", env!("CARGO_BIN_EXE_jelly")).output().unwrap()
+            .env("HOME", home.path()).env("USERPROFILE", home.path()).env("JELLY_UPDATE_URL", registry).env("JELLY_CHROME", env!("CARGO_BIN_EXE_jelly")).output().unwrap()
     };
-    let behind = jelly(&common::registry("99.0.0"), &["doctor"]);
+    let behind = jelly(&fork(NEXT, "ahead"), &["doctor"]);
     let said = text(&behind);
     assert!(!behind.status.success(), "{said}");
-    assert!(said.contains(&format!("fix   jelly {VERSION}, and 99.0.0 is out: jelly update\n")), "{said}");
+    assert!(said.contains("behind leex279/jelly development (1234567): jelly update"), "{said}");
     assert!(said.contains("skills/jelly is missing: jelly setup\n") && said.contains("settings.json is missing: jelly setup\n"), "{said}");
     assert!(said.contains("ok    browser for `look` and `try`: "), "{said}");
 
-    let current = common::registry(VERSION);
+    let current = fork(COMMIT, "");
     assert!(jelly(&current, &["setup"]).status.success());
     let fine = jelly(&current, &["doctor"]);
     assert!(fine.status.success() && !text(&fine).contains("fix "), "{}", text(&fine));
@@ -195,7 +232,7 @@ fn the_hook_says_once_that_the_skill_is_behind() {
     let hook = |session: &str| {
         let out = common::jelly()
             .args(["--url", &format!("http://127.0.0.1:{port}"), "--project", "p", "hear", "--hook", "--session-id", session])
-            .env("HOME", home.path()).env("JELLY_HOME", at("jellies")).output().unwrap();
+            .env("HOME", home.path()).env("USERPROFILE", home.path()).env("JELLY_HOME", at("jellies")).output().unwrap();
         assert!(out.status.success());
         text(&out)
     };
@@ -207,7 +244,7 @@ fn the_hook_says_once_that_the_skill_is_behind() {
     assert!(hook("b").contains("Run `jelly setup`"), "another session has not heard it");
 
     // The skill is current, and jelly was updated since session c read it.
-    assert!(common::jelly().arg("setup").env("HOME", home.path()).output().unwrap().status.success());
+    assert!(common::jelly().arg("setup").env("HOME", home.path()).env("USERPROFILE", home.path()).output().unwrap().status.success());
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
     std::fs::write(at("jellies/hook-told.json"), json!({"c": {"version": "0.0.1", "at_ms": now}}).to_string()).unwrap();
     assert!(hook("c").contains(&format!("jelly was updated to {VERSION} during this session")));

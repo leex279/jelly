@@ -2,7 +2,7 @@
 //! at `/api/version`, and can install it and start again on the new binary.
 
 use super::{now_ms, ApiError, Shared};
-use crate::update::{self, Install, VERSION};
+use crate::update::{self, Install, Latest, VERSION};
 use axum::extract::State;
 use axum::Json;
 use serde_json::{json, Value};
@@ -16,8 +16,7 @@ static STARTED: LazyLock<(u64, Option<PathBuf>)> = LazyLock::new(|| (now_ms(), s
 
 #[derive(Default)]
 pub(super) struct Status {
-    /// The newest release npm had when last asked. None until an answer came.
-    latest: Option<String>,
+    latest: Option<Latest>,
     run: Run,
 }
 
@@ -30,8 +29,7 @@ enum Run {
     Failed(String),
 }
 
-/// Asks for the latest release now and once a day. No answer is no news:
-/// being offline is normal, and it asks again at the next look.
+/// Check the installation's update channel now and once a day.
 ///
 /// The day is counted on the wall clock, looked at every few minutes. A timer
 /// of a day would not do: it stands still while the machine sleeps, so on a
@@ -43,10 +41,9 @@ pub(super) fn start(app: &Shared) {
         let mut asked_ms = None;
         loop {
             if due(asked_ms, now_ms()) {
-                if let Ok(Ok(latest)) = tokio::task::spawn_blocking(update::latest).await {
-                    app.update.lock().expect("update lock").latest = Some(latest);
-                    asked_ms = Some(now_ms());
-                }
+                let latest = tokio::task::spawn_blocking(update::latest).await.ok().and_then(Result::ok);
+                app.update.lock().expect("update lock").latest = latest;
+                asked_ms = Some(now_ms());
             }
             tokio::time::sleep(LOOK_EVERY).await;
         }
@@ -56,7 +53,7 @@ pub(super) fn start(app: &Shared) {
 const ASK_EVERY_MS: u64 = 24 * 3600 * 1000;
 const LOOK_EVERY: Duration = Duration::from_secs(10 * 60);
 
-/// Whether to ask npm now: never answered, or the last answer is a day old.
+/// Whether to check now: never answered, or the last answer is a day old.
 fn due(asked_ms: Option<u64>, now_ms: u64) -> bool {
     asked_ms.is_none_or(|asked| now_ms.saturating_sub(asked) >= ASK_EVERY_MS)
 }
@@ -74,13 +71,14 @@ pub(super) async fn version(State(app): State<Shared>) -> Json<Value> {
     let source = install() != Some(Install::Npm);
     Json(json!({
         "version": VERSION,
-        "commit": option_env!("JELLY_COMMIT").filter(|s| !s.is_empty()),
+        "commit": update::commit(),
         "started_ms": STARTED.0,
         "home": home,
-        "latest": status.latest,
-        "newer": status.latest.as_deref().is_some_and(|latest| update::newer(latest, VERSION)),
+        "latest": match &status.latest { Some(Latest::Release(v)) => Some(v), _ => None },
+        "development": match &status.latest { Some(Latest::Development(head)) => Some(head), _ => None },
+        "newer": status.latest.as_ref().is_some_and(Latest::newer),
         "install": if source { "source" } else { "npm" },
-        "commands": if source { update::source_commands().to_vec() } else { Vec::new() },
+        "commands": if source { update::SOURCE_COMMANDS.to_vec() } else { Vec::new() },
         "updating": matches!(status.run, Run::Running),
         "failed": match &status.run { Run::Failed(why) => Some(why), _ => None },
     }))
@@ -96,8 +94,10 @@ pub(super) async fn update(State(app): State<Shared>) -> Result<Json<Value>, Api
         if matches!(status.run, Run::Running) {
             return Ok(Json(json!({"updating": true})));
         }
-        let latest = status.latest.clone().filter(|latest| update::newer(latest, VERSION))
-            .ok_or_else(|| ApiError::Conflict(format!("jelly {VERSION} is the latest this daemon knows of")))?;
+        let latest = match &status.latest {
+            Some(Latest::Release(v)) if update::newer(v, VERSION) => v.clone(),
+            _ => return Err(ApiError::Conflict(format!("jelly {VERSION} is the latest this daemon knows of"))),
+        };
         status.run = Run::Running;
         latest
     };

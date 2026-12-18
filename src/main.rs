@@ -430,24 +430,28 @@ fn run_with_start(mut cli: Cli, start: impl FnOnce(&str, bool) -> Result<(), Str
                 }
                 Err(format!("the daemon at {} did not come back; run `jelly serve` for details", cli.url))
             };
-            if !update::newer(&latest, update::VERSION) {
-                output(format_args!("jelly {} is up to date (latest release: {latest}).\n", update::VERSION))?;
-                if let Some((what, fix)) = daemon.as_ref().and_then(|d| update::mismatch(&cli.url, d)) {
-                    output(format_args!("But {what}. To fix: {fix}.\n"))?;
-                } else if let Some(daemon) = daemon.filter(|d| !away && update::daemon_differs(d)) {
+            if !latest.newer() {
+                output(format_args!("{}.\n", latest.description()))?;
+                if let Some(daemon) = daemon.as_ref().filter(|_| away) {
+                    match update::peer(&cli.url, daemon) {
+                        update::Peer::Mismatch(what, fix) => output(format_args!("But {what}. To fix: {fix}.\n"))?,
+                        update::Peer::Info(what) => output(format_args!("{what}.\n"))?,
+                        update::Peer::Same => {}
+                    }
+                } else if let Some(daemon) = daemon.filter(update::daemon_differs) {
                     restart(&daemon)?;
                     output(format_args!("Restarted the daemon at {}, which ran another build.\n", cli.url))?;
                 }
                 return Ok(());
             }
-            if update::Install::of(&exe) == update::Install::Source {
-                let [pull, install] = update::source_commands();
-                return output(format_args!("jelly {latest} is out; this is {}, built from source. Update it with:\n  {pull}\n  {install}\nThen `jelly doctor` says what else is behind.\n", update::VERSION));
-            }
+            let update::Latest::Release(latest) = latest else {
+                let [install, setup] = update::SOURCE_COMMANDS;
+                return output(format_args!("{}.\nFor a Cargo installation on this machine, run\n  {install}\n  {setup}\nFor a managed service, redeploy development using its normal deployment process. Restart the updated daemon and run `jelly doctor`.\n", latest.description()));
+            };
             let setup = update::apply(&exe, &latest)?;
             output(format_args!("{setup}\n"))?;
             match daemon {
-                Some(daemon) if away => if daemon["version"] != latest.as_str() {
+                Some(daemon) if away => if daemon["install"] == "npm" && daemon["version"] != latest.as_str() {
                     output(format_args!("The daemon at {} is on another machine and runs jelly {}: run `jelly update` there too, or press Update now on its jelly page.\n", cli.url, daemon["version"].as_str().unwrap_or("?")))?;
                 },
                 Some(daemon) => {

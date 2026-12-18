@@ -80,8 +80,11 @@ prints the daemon in use and where it came from.
 The png paths `look` and `try` print are on this machine either way.
 
 When something about jelly does not work, run `jelly doctor`: one line per
-check, each failing line with the command that fixes it. `jelly update` installs
-the latest release and writes this skill again. Read it again afterwards, and
+check, each failing line with the command that fixes it. For source builds of
+leex279/jelly, compare Git commits against development. Different version labels
+or different commits alone do not indicate incompatibility. `jelly update`
+prints rebuild instructions for a source update. Only npm installs use the
+registry release and **Update now**. Read this skill again after an update, and
 whenever `jelly hear` says your skill is behind: commands and `window.jelly`
 may have changed.
 

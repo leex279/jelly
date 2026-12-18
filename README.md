@@ -70,7 +70,7 @@ a checkout, `cargo install --path .` replaces the first line and needs Rust.
 npx jellyware setup       # installs the `jelly` command, then the skill and what wakes each agent
 jelly ls                  # starts the daemon: http://127.0.0.1:7878
 jelly doctor              # what is missing or behind, each line with the command that fixes it
-jelly update              # later: the latest release, every agent's skill again, the daemon restarted
+jelly update              # check the installation's update channel
 ```
 
 `npx jellyware setup` is `npm install -g jellyware`, then `jelly setup`.
@@ -78,14 +78,19 @@ jelly update              # later: the latest release, every agent's skill again
 `jelly setup` writes for each agent it finds in your home folder, and says what
 it wrote. `--dry-run` only says it.
 
-The daemon asks npm once a day for the latest release
-(`https://registry.npmjs.org/jellyware/latest`, nothing about you in the
-request; `JELLY_UPDATE_URL=off` stops it). When one is out, the jelly page
-offers it to the person, `jelly hear --hook` says so once a day, and `jelly
-doctor` exits 1. `jelly update` installs it with `npm install -g
-jellyware@latest`; a jelly built from a checkout gets the two commands to run
-instead. Read the skill again after an update: commands and `window.jelly` may
-have changed.
+**Source builds of this fork** check the `development` branch of
+`leex279/jelly` on GitHub. Version labels depend on the tags available at
+build time. Two machines can have different labels for the same commit.
+`jelly doctor` reports both revisions when they differ. `jelly update` prints
+instructions when the branch is ahead. For a managed server, redeploy from
+that branch and restart the service. Run `jelly setup` on updated agent computers.
+
+**npm installations** check `jellyware/latest` on npm and can install a release
+using `jelly update` or **Update now**. Read the skill again after an update.
+
+The daemon checks at startup and daily. The fork check sends the build commit
+to GitHub for comparison if it differs from the branch tip. Set
+`JELLY_UPDATE_URL=off` to disable these checks.
 
 | Agent | Skill | Hears the person |
 |---|---|---|

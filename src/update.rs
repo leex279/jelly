@@ -12,20 +12,80 @@ use std::time::Duration;
 pub const VERSION: &str = env!("JELLY_VERSION");
 const REGISTRY: &str = "https://registry.npmjs.org/jellyware/latest";
 
-/// The newest released version, from npm. `JELLY_UPDATE_URL` names another
-/// address to ask, or `off` to never ask.
-pub fn latest() -> Result<String, String> {
-    #[derive(Deserialize)]
-    struct Release { version: String }
-    let url = std::env::var("JELLY_UPDATE_URL").unwrap_or_else(|_| REGISTRY.into());
+const FORK: &str = "https://api.github.com/repos/leex279/jelly";
+
+fn valid_commit(s: &str) -> bool {
+    matches!(s.len(), 40 | 64) && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+pub fn commit() -> Option<&'static str> {
+    option_env!("JELLY_COMMIT").filter(|s| valid_commit(s))
+}
+
+#[derive(Debug)]
+pub enum Latest {
+    Release(String),
+    Development(String),
+}
+
+impl Latest {
+    pub fn newer(&self) -> bool {
+        match self {
+            Self::Release(version) => newer(version, VERSION),
+            // development() only returns an equal or verified descendant commit.
+            Self::Development(head) => !head.eq_ignore_ascii_case(commit().unwrap_or_default()),
+        }
+    }
+
+    pub fn description(&self) -> String {
+        match self {
+            Self::Development(head) if self.newer() => format!("Jelly {} is behind leex279/jelly development ({:.7})", revision(), head),
+            Self::Development(_) => format!("Jelly {} matches leex279/jelly development", revision()),
+            Self::Release(v) if self.newer() => format!("jelly {VERSION}, and {v} is out"),
+            Self::Release(v) => format!("jelly {VERSION} is up to date (latest release: {v})"),
+        }
+    }
+}
+
+pub fn revision() -> String {
+    commit().map_or_else(|| VERSION.to_owned(), |id| format!("{id:.7}"))
+}
+
+fn fetch(url: &str) -> Result<Value, String> {
+    let failed = |e| format!("update check failed at {url} ({e})");
+    ureq::get(url).set("User-Agent", concat!("jelly/", env!("JELLY_VERSION")))
+        .timeout(Duration::from_secs(8)).call().map_err(|e| failed(e.to_string()))?
+        .into_json().map_err(|e| failed(e.to_string()))
+}
+
+fn development(api: &str, local: &str) -> Result<Latest, String> {
+    let api = api.trim_end_matches('/');
+    let reference = fetch(&format!("{api}/git/ref/heads/development"))?;
+    let head = reference["object"]["sha"].as_str().filter(|s| valid_commit(s))
+        .ok_or("development did not return a valid commit")?;
+    if !local.eq_ignore_ascii_case(head) {
+        // Pin both ends. A moving branch, local feature or unrelated fork must
+        // never turn a mere difference into a recommendation to downgrade.
+        let comparison = fetch(&format!("{api}/compare/{local}...{head}?per_page=1"))?;
+        if comparison["status"] != "ahead" {
+            return Err(format!("development ({head:.7}) is not a verified update for {local:.7}"));
+        }
+    }
+    Ok(Latest::Development(head.to_owned()))
+}
+
+pub fn latest() -> Result<Latest, String> {
+    let install = Install::current();
+    let default = if install == Install::Npm { REGISTRY } else { FORK };
+    let url = std::env::var("JELLY_UPDATE_URL").unwrap_or_else(|_| default.into());
     if url == "off" {
         return Err("the check for a newer jelly is off (JELLY_UPDATE_URL=off)".into());
     }
-    let failed = |e: String| format!("could not ask {url} for the latest jelly: {e}");
-    let release: Release = ureq::get(&url).set("User-Agent", concat!("jelly/", env!("JELLY_VERSION")))
-        .timeout(Duration::from_secs(10)).call().map_err(|e| failed(e.to_string()))?
-        .into_json().map_err(|e| failed(e.to_string()))?;
-    Ok(release.version)
+    if install == Install::Source {
+        return development(&url, commit().ok_or("source build has no commit to compare")?);
+    }
+    fetch(&url)?["version"].as_str().map(|v| Latest::Release(v.to_owned()))
+        .ok_or_else(|| "missing release version".into())
 }
 
 /// Whether `latest` is a later release than `current`. A version that is not
@@ -50,6 +110,9 @@ pub enum Install {
 }
 
 impl Install {
+    pub fn current() -> Self {
+        std::env::current_exe().map(|exe| Self::of(&exe)).unwrap_or(Self::Source)
+    }
     /// npm puts the binary in `node_modules/@getjellyware/jelly-<os>-<cpu>/bin`,
     /// and nothing else does.
     pub fn of(exe: &Path) -> Install {
@@ -58,16 +121,11 @@ impl Install {
     }
 }
 
-/// The commands that update a jelly built from source. They name the checkout
-/// it was built in while that is still there.
-pub fn source_commands() -> [String; 2] {
-    let checkout = Path::new(env!("CARGO_MANIFEST_DIR"));
-    if checkout.join(".git").exists() {
-        [format!("git -C {} pull", checkout.display()), format!("cargo install --path {}", checkout.display())]
-    } else {
-        ["git pull    (in your jelly checkout)".into(), "cargo install --path .".into()]
-    }
-}
+/// Build the fork without touching a possibly dirty or detached checkout.
+pub const SOURCE_COMMANDS: [&str; 2] = [
+    "cargo install --locked --git https://github.com/leex279/jelly.git --branch development jelly",
+    "jelly setup",
+];
 
 /// Installs the latest release over the npm install `exe` belongs to, then has
 /// the new binary write every agent's skill again. Returns what `setup` said.
@@ -101,15 +159,53 @@ pub fn apply(exe: &Path, latest: &str) -> Result<String, String> {
 pub fn daemon_differs(daemon: &Value) -> bool {
     let installed_ms = std::env::current_exe().and_then(std::fs::metadata).and_then(|m| m.modified()).ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64);
-    daemon["version"] != VERSION || daemon["started_ms"].as_u64().zip(installed_ms).is_some_and(|(started, installed)| started < installed)
+    let differs = match (commit(), daemon["commit"].as_str().filter(|s| valid_commit(s))) {
+        (Some(local), Some(remote)) if Install::current() == Install::Source => !local.eq_ignore_ascii_case(remote),
+        _ => daemon["version"] != VERSION,
+    };
+    differs || daemon["started_ms"].as_u64().zip(installed_ms).is_some_and(|(started, installed)| started < installed)
 }
 
-/// What to say, and what fixes it, when the daemon at `url` is on another
-/// machine and runs another release than this jelly: each machine updates its own.
-pub fn mismatch(url: &str, daemon: &Value) -> Option<(String, &'static str)> {
-    let theirs = daemon["version"].as_str().filter(|v| *v != VERSION && crate::startup::away(url))?;
+pub enum Peer {
+    Same,
+    Info(String),
+    Mismatch(String, &'static str),
+}
+
+/// Different source revisions alone tell us nothing about compatibility or order.
+pub fn peer(url: &str, daemon: &Value) -> Peer {
+    compare_peer(url, daemon, Install::current(), commit())
+}
+
+fn compare_peer(url: &str, daemon: &Value, install: Install, local: Option<&str>) -> Peer {
+    if install != Install::Npm || daemon["install"] != "npm" {
+        let Some((here, there)) = local.zip(daemon["commit"].as_str().filter(|s| valid_commit(s))) else {
+            return Peer::Info(format!("daemon at {url} and this client have no comparable commit information"));
+        };
+        return if here.eq_ignore_ascii_case(there) {
+            Peer::Same
+        } else {
+            Peer::Info(format!("daemon at {url} runs {there:.7}, this machine runs {here:.7}"))
+        };
+    }
+    let Some(theirs) = daemon["version"].as_str() else {
+        return Peer::Info(format!("daemon at {url} did not report a release"));
+    };
+    if theirs == VERSION { return Peer::Same; }
     let fix = if newer(theirs, VERSION) { "jelly update" } else { "run `jelly update` on the daemon's machine, or press Update now on its jelly page" };
-    Some((format!("the daemon at {url} runs jelly {theirs} and this machine has {VERSION}"), fix))
+    Peer::Mismatch(format!("the daemon at {url} runs jelly {theirs} and this machine has {VERSION}"), fix)
+}
+
+fn hook_update(url: &str, daemon: &Value, install: Install) -> Option<String> {
+    // Older source daemons can advertise an unrelated npm release as newer.
+    if install != Install::Npm || daemon["install"] != "npm" { return None; }
+    if crate::startup::away(url) {
+        if let Peer::Mismatch(what, fix) = compare_peer(url, daemon, install, commit()) {
+            return Some(format!("jelly: {what}, so a command may not work as the skill says. To fix: {fix}. Tell the person."));
+        }
+    }
+    let latest = daemon["latest"].as_str()?;
+    (daemon["newer"] == true && newer(latest, VERSION)).then(|| format!("jelly {latest} is out; this is {VERSION}. `jelly update` installs it and updates your skill. Tell the person."))
 }
 
 const DAY_MS: u64 = 24 * 3600 * 1000;
@@ -146,8 +242,7 @@ pub fn hook_notice(url: &str, session: &str, user_home: &Path, jelly_home: &Path
         Some(format!("jelly was updated to {VERSION} during this session. Read the jelly skill again before you use jelly: commands and `window.jelly` may have changed."))
     } else {
         let daemon: Option<Value> = ureq::get(&format!("{url}/api/version")).timeout(Duration::from_secs(1)).call().ok().and_then(|r| r.into_json().ok());
-        let other = daemon.as_ref().and_then(|d| mismatch(url, d)).map(|(what, fix)| format!("jelly: {what}, so a command may not work as the skill says. To fix: {fix}. Tell the person."));
-        other.or_else(|| daemon.filter(|d| d["newer"] == true).map(|d| format!("jelly {} is out; this is {VERSION}. `jelly update` installs it and updates your skill. Tell the person.", d["latest"].as_str().unwrap_or("?"))))
+        daemon.as_ref().and_then(|d| hook_update(url, d, Install::current()))
     };
     // Sessions that went quiet a month ago are not coming back.
     told.retain(|_, t| now_ms.saturating_sub(t.at_ms) < 30 * DAY_MS);
@@ -166,13 +261,32 @@ mod tests {
     #[test]
     fn a_daemon_on_another_machine_with_another_release_says_which_side_to_update() {
         let mini = "https://mini.example.ts.net";
-        let (what, fix) = mismatch(mini, &json!({"version": "0.0.1"})).unwrap();
+        let npm = |version: &str| compare_peer(mini, &json!({"version":version,"install":"npm"}), Install::Npm, None);
+        let Peer::Mismatch(what, fix) = npm("0.0.1") else { panic!() };
         assert_eq!(what, format!("the daemon at {mini} runs jelly 0.0.1 and this machine has {VERSION}"));
         assert!(fix.contains("on the daemon's machine"), "{fix}");
-        assert_eq!(mismatch(mini, &json!({"version": "999.0.0"})).unwrap().1, "jelly update");
-        assert_eq!(mismatch(mini, &json!({"version": VERSION})), None);
-        // The daemon on this machine is restarted by `jelly update`, not reported here.
-        assert_eq!(mismatch("http://127.0.0.1:7878", &json!({"version": "0.0.1"})), None);
+        assert!(matches!(npm("999.0.0"), Peer::Mismatch(_, "jelly update")));
+        assert!(matches!(npm(VERSION), Peer::Same));
+    }
+
+    #[test]
+    fn source_builds_ignore_release_labels_and_legacy_registry_hints() {
+        let url = "https://mini.example.ts.net";
+        let pc = "0152b0b47002c5607834f455a710c521590a72e4";
+        let host = "2c684759db9aa79e9903d58872bafed5576ca79d";
+        let mut daemon = json!({"install":"source","version":"0.1.3+37","commit":host,
+            "latest":"0.1.18","newer":true});
+        let compare = |d: &Value| compare_peer(url, d, Install::Source, Some(pc));
+        assert!(matches!(compare(&daemon), Peer::Info(s) if s.contains("2c68475") && s.contains("0152b0b")));
+        assert_eq!(hook_update(url, &daemon, Install::Source), None);
+        assert_eq!(hook_update(url, &daemon, Install::Npm), None);
+        daemon["commit"] = json!(pc);
+        assert!(matches!(compare(&daemon), Peer::Same));
+        daemon["commit"] = Value::Null;
+        assert!(matches!(compare(&daemon), Peer::Info(_)));
+        daemon["commit"] = json!(host);
+        daemon["version"] = json!(VERSION);
+        assert!(matches!(compare(&daemon), Peer::Info(_)));
     }
 
     #[test]

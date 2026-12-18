@@ -127,15 +127,15 @@ pub enum Cmd {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Update jelly to the latest release. Installed with npm: installs it, runs
-    /// `setup` again so every agent's skill is the new one, and restarts the
-    /// daemon on the new build. Built from source: prints the commands to run.
+    /// Check for Jelly updates. Source builds check leex279/jelly development
+    /// and print rebuild instructions. npm installs update to the latest
+    /// registry release, run `setup` again and restart the local daemon.
     /// Already the latest: says so, and restarts a daemon that still runs an
     /// older build. Read the skill again afterwards.
     Update,
     /// Check this machine, one line per check: `ok`, `fix` with the command
     /// that fixes it, or `--` for what could not be told. Checks jelly against
-    /// the latest release, the daemon's build, the browser for `look` and
+    /// its update channel, the daemon's build, the browser for `look` and
     /// `try`, and each agent's skill, hook and extension. Exit 1 when a line
     /// says `fix`. --json prints [{ok, text, fix}].
     Doctor,

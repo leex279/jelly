@@ -267,6 +267,18 @@ async function test() {
     assert.equal(otherRail.color, rail.color);
     assert.notEqual(otherList.color, list.color);
     await checkFooter();
+    const development = "1234567890".repeat(4);
+    await page.route("**/api/version", route => route.fulfill({ json: {
+      ...version, install:"source", commit:"a".repeat(40), latest:null, newer:true, development
+    } }));
+    await page.reload();
+    const update = page.locator("#update");
+    await update.waitFor();
+    assert.match(await update.innerText(), /aaaaaaa → 1234567/);
+    assert.equal(await update.locator("[data-update]").count(), 0);
+    await update.locator("[data-later]").click();
+    assert.equal(await page.evaluate(() => localStorage.getItem("jelly.later")), development);
+    await page.unroute("**/api/version");
     await page.route("**/api/version", route => route.fulfill({ json: {...version, commit: null} }));
     await page.reload();
     await build.waitFor();

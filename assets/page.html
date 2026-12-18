@@ -1718,15 +1718,18 @@
   try { laterFor = localStorage.getItem("jelly.later"); } catch {}
   function drawUpdate() {
     const v = release, el = $("update");
-    el.hidden = !(updating || ((v.newer || v.failed) && laterFor !== v.latest));
+    const target = v.development || v.latest;
+    el.hidden = !(updating || ((v.newer || v.failed) && laterFor !== target));
     if (el.hidden) return;
     const row = (html) => `<div class="row"><i class="jy-mark"></i><span>${html}</span></div>`;
-    const head = row(`<b>jelly ${esc(v.latest)} is out.</b> You have ${esc(v.version)}.`);
+    const head = v.development
+      ? row(`<b>Server update available</b><br>leex279/jelly · development<br>${esc(v.commit.slice(0,7))} → ${esc(v.development.slice(0,7))}`)
+      : row(`<b>jelly ${esc(v.latest)} is out.</b> You have ${esc(v.version)}.`);
     const buttons = (action) => `<div class="row">${action ? `<button class="jy-action" data-update>${action}</button>` : ""}<button class="btn quiet" data-later>Later</button></div>`;
     el.innerHTML = updating ? row(`<b>Updating to jelly ${esc(v.latest)}.</b> This page reloads when it is ready.`)
       : v.failed ? `${head}<div>The update did not work: ${esc(v.failed)}</div>${buttons("Try again")}`
       : v.install === "npm" ? head + buttons("Update now")
-      : `${head}<div>This one was built from source. Ask your agent to run:${v.commands.map((c) => `<code>${esc(c)}</code>`).join("")}</div>${buttons("")}`;
+      : `${head}<div>Redeploy development on the Jelly host, then restart its service.</div>${buttons("")}`;
   }
   async function checkRelease() {
     clearTimeout(releaseTimer);
@@ -1744,7 +1747,7 @@
   }
   $("update").addEventListener("click", async (e) => {
     if (e.target.closest("[data-later]")) {
-      laterFor = release.latest;
+      laterFor = release.development || release.latest;
       try { localStorage.setItem("jelly.later", laterFor); } catch {}
       return drawUpdate();
     }

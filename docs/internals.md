@@ -49,22 +49,30 @@ machine: feeds and `hear --wake`'s `codex queue`. It saves the screenshots of
 into its own home's `renders` and prints that path.
 
 Each machine installs its own jelly. `jelly update` restarts only a daemon on
-its own machine. When the daemon on another machine runs another release than
-the CLI, `jelly doctor`, `jelly update` and `jelly hear --hook` say which of the
-two is behind.
+its own machine. When both installations use npm, release numbers determine
+which side is behind. Source builds compare full commit IDs. A difference
+alone is informational. The hook skips release hints for source builds,
+including the npm update flag sent by older source daemons.
 
 ## Updating
 
 `src/update.rs` holds what the daemon, `jelly update`, `jelly doctor` and
-`jelly hear --hook` share. The daemon asks `JELLY_UPDATE_URL` (default: npm's
-`jellyware/latest`; `off` never asks) at start and once a day, and answers
-`GET /api/version` with `{version, commit, started_ms, home, latest, newer, install,
+`jelly hear --hook` share. The daemon checks at start and once a day.
+`JELLY_UPDATE_URL` overrides the repository API root for source builds or the
+release endpoint for npm installations. Set it to `off` to disable the check.
+Source builds read `git/ref/heads/development` from the GitHub API for
+`leex279/jelly`. If the hashes differ, `compare/BUILD...HEAD` must return
+`ahead` before an update is offered. An unknown revision, a diverged branch
+or a network failure cannot establish that an update is available.
+`GET /api/version` returns `{version, commit, started_ms, home, latest, development, newer, install,
 commands, updating, failed}`. The sidebar shows the server version and the
 first seven characters of the build commit. Builds without Git metadata can
 set `JELLY_COMMIT` to the full Git hash at build time. Otherwise the commit
 is null when unavailable. `install` is `npm` when the daemon's binary sits under
-`node_modules/@getjellyware/`, else `source`, and then `commands` are the two
-to run in the checkout. `JELLY_NPM` names another npm binary.
+`node_modules/@getjellyware/`, else `source`. `latest` holds the npm release,
+`development` holds the verified fork tip, and the unused field is null.
+Source `commands` describe an installation with Cargo. Managed servers use
+their deployment process. `JELLY_NPM` names another npm binary.
 `.cargo/config.toml` sets `JELLY_UPDATE_URL=off` for `cargo test` and `cargo
 run`, so tests never ask npm; `tests/update.rs` points it at a local stub.
 

@@ -60,9 +60,9 @@ pub fn run(home: &Path, url: &str, from: address::From) -> Vec<Check> {
 
 fn release() -> Check {
     match update::latest() {
-        Ok(latest) if update::newer(&latest, VERSION) => Check::fix(format!("jelly {VERSION}, and {latest} is out"), "jelly update"),
-        Ok(latest) => Check::ok(format!("jelly {VERSION} (latest release: {latest})")),
-        Err(e) => Check::unknown(format!("jelly {VERSION}; {e}")),
+        Ok(latest) if latest.newer() => Check::fix(latest.description(), "jelly update"),
+        Ok(latest) => Check::ok(latest.description()),
+        Err(e) => Check::unknown(format!("jelly {} ({e})", update::revision())),
     }
 }
 
@@ -74,9 +74,10 @@ fn daemon(url: &str, from: address::From) -> Check {
     };
     match ureq::get(&format!("{url}/api/version")).timeout(Duration::from_secs(2)).call() {
         Ok(response) => match response.into_json::<Value>() {
-            Ok(daemon) if startup::away(url) => match update::mismatch(url, &daemon) {
-                Some((what, fix)) => Check::fix(what, fix),
-                None => Check::ok(format!("daemon at {at}, on another machine, the same release as this jelly")),
+            Ok(daemon) if startup::away(url) => match update::peer(url, &daemon) {
+                update::Peer::Mismatch(what, fix) => Check::fix(what, fix),
+                update::Peer::Info(what) => Check::unknown(what),
+                update::Peer::Same => Check::ok(format!("daemon at {at} matches this jelly")),
             },
             Ok(daemon) if update::daemon_differs(&daemon) => Check::fix(
                 format!("daemon at {at} runs another build ({}) than this jelly ({VERSION})", daemon["version"].as_str().unwrap_or("?")), "jelly update"),
